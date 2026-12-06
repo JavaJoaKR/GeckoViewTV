@@ -10,17 +10,19 @@ Android TV 리모컨으로 웹을 탐색하는 GeckoView 브라우저입니다.
 - **탭**에서 최대 8개 탭을 관리합니다. **메뉴**에서 데스크톱 사이트 모드, 방문 기록, 콘텐츠 차단을 설정합니다.
 - uBlock Origin Lite는 기본 활성화되며 초기화에 실패하면 메뉴에서 다시 시도할 수 있습니다.
 
-## APK
+## APK 다운로드
 
-[GitHub Actions](https://github.com/JavaJoaKR/GeckoViewTV/actions/workflows/android.yml)의 성공한 실행에서 기기 ABI와 이름이 같은 산출물을 받으세요. Android 8.0 이상이 필요합니다.
+Android 8.0 이상을 지원합니다.
 
-| 기기 ABI | APK |
+| 기기 ABI | 최신 APK |
 | --- | --- |
-| armeabi-v7a · 지니TV MA4000 | app-armeabi-v7a-debug.apk |
-| arm64-v8a | app-arm64-v8a-debug.apk |
-| x86_64 · 에뮬레이터 및 일부 기기 | app-x86_64-debug.apk |
+| armeabi-v7a · 지니TV MA4000 | [다운로드](https://github.com/JavaJoaKR/GeckoViewTV/releases/latest/download/GeckoViewTV-armeabi-v7a.apk) |
+| arm64-v8a | [다운로드](https://github.com/JavaJoaKR/GeckoViewTV/releases/latest/download/GeckoViewTV-arm64-v8a.apk) |
+| x86_64 · 에뮬레이터 및 일부 기기 | [다운로드](https://github.com/JavaJoaKR/GeckoViewTV/releases/latest/download/GeckoViewTV-x86_64.apk) |
 
-프리뷰 APK는 CI 검증용입니다. 기기별 설치와 DRM 동영상 재생 여부는 별도 확인이 필요합니다.
+앱을 열면 서명된 릴리스를 확인하고, 새 버전이 있으면 APK를 자동으로 내려받습니다. 메뉴에서 **업데이트 설치**를 선택하고 Android 설치 화면에서 승인하세요. 메뉴의 **업데이트 확인**으로 즉시 다시 확인할 수 있습니다.
+
+정식 배포 키 설정 전에는 다운로드 링크에서 프리뷰 APK를 제공합니다. 프리뷰 APK 간 덮어쓰기 업데이트는 지원되지 않습니다.
 
 ## 개발
 
@@ -35,3 +37,12 @@ gradle --build-cache :app:assembleDebug :app:lintDebug
 [TV Bro](https://github.com/truefedex/tv-bro)의 방향키 커서와 화면 가장자리 스크롤, [AxTVBrowser](https://github.com/polite0803/AxTVBrowser)의 활성 탭 수명 주기, [Luna Browser](https://github.com/newhalo/luna-browser)의 본문과 도구 모음 분리를 참고했습니다. 앱의 UI와 리모컨 처리는 이 저장소에서 새로 구현했습니다. 주소 검색과 홈 구성은 Firefox의 사용 흐름을 참고했습니다.
 
 GeckoView 소스와 라이선스는 [Mozilla Firefox 소스](https://github.com/mozilla-firefox/firefox)에서 확인할 수 있습니다. 기본 확장은 Raymond Hill의 [uBlock Origin Lite 2026.1204.2038](https://github.com/uBlockOrigin/uBOL-home/tree/2026.1204.2038) Firefox 배포본을 해시 검증 후 번들에 포함합니다. 확장 라이선스는 GPL-3.0입니다.
+
+### 배포 서명
+
+GitHub Actions 리포지토리 시크릿에 기존 배포 키가 있다면 그 키를 계속 사용합니다. 첫 배포라면 별도의 PKCS#12 키를 생성하고 아래 두 시크릿을 등록하세요.
+
+- \`GECKO_SIGNING_KEY\` · \`geckoviewtv\` 별칭을 가진 PKCS#12 파일의 Base64 텍스트
+- \`GECKO_SIGNING_PASSWORD\` · 해당 저장소의 비밀번호. 키와 저장소의 비밀번호는 같아야 합니다.
+
+등록한 다음 \`main\`의 Android build 워크플로를 실행하면 서명된 APK가 게시됩니다. 워크플로는 이전 정식 릴리스의 인증서 지문과 새 파일의 인증서 지문을 비교합니다. 프리뷰에서 첫 정식 릴리스로 전환할 때는 앱 서명이 달라 재설치가 필요합니다.

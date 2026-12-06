@@ -49,6 +49,7 @@ class BrowserActivity : Activity() {
     private val tab get() = tabs[active]
     private var controlsVisible = true
     private var orientationStateFromPage = false
+    private lateinit var updater: BrowserUpdater
     private lateinit var data: BrowserData
     private lateinit var blocker: ContentBlocker
     private lateinit var engine: GeckoView
@@ -75,6 +76,8 @@ class BrowserActivity : Activity() {
         blocker = ContentBlocker(runtime, data, ::refreshChrome)
         blocker.prepare()
         activate(0)
+        updater = BrowserUpdater(this)
+        updater.check()
     }
 
     private fun setup() {
@@ -426,6 +429,7 @@ class BrowserActivity : Activity() {
                 blocker.toggle()
                 toast(blocker.label)
             },
+            updater.label to updater::click,
             "방문 기록 지우기" to ::confirmClear,
             "정보" to ::about,
         )
@@ -523,6 +527,11 @@ class BrowserActivity : Activity() {
         if (!hasFocus && ::pointer.isInitialized) pointer.reset()
     }
 
+    override fun onResume() {
+        super.onResume()
+        updater.resume()
+    }
+
     override fun onPause() {
         if (tabs.isNotEmpty()) data.storeTabs(tab.page, tabs.mapNotNull { it.page })
         pointer.reset()
@@ -530,6 +539,7 @@ class BrowserActivity : Activity() {
     }
 
     override fun onDestroy() {
+        updater.close()
         detach()
         tabs.forEach { item -> item.session?.let { if (it.isOpen) it.close() } }
         super.onDestroy()

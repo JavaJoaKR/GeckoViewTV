@@ -4,6 +4,8 @@ plugins {
     id 'com.android.application'
 }
 
+def signingFile = providers.environmentVariable('GECKO_SIGNING_FILE')
+def buildNumber = providers.environmentVariable('GITHUB_RUN_NUMBER').map { it.toInteger() + 1 }.orElse(2)
 def extensionAssets = layout.buildDirectory.dir('generated/browserAssets')
 
 android {
@@ -16,8 +18,26 @@ android {
         applicationId 'kr.javajoa.geckoviewtv'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode buildNumber.get()
+        versionName "0.1.${buildNumber.get()}"
+    }
+
+    signingConfigs {
+        release {
+            if (signingFile.isPresent()) {
+                storeFile file(signingFile.get())
+                storeType 'PKCS12'
+                storePassword providers.environmentVariable('GECKO_SIGNING_PASSWORD').get()
+                keyAlias 'geckoviewtv'
+                keyPassword storePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (signingFile.isPresent()) signingConfig signingConfigs.release
+        }
     }
 
     splits {

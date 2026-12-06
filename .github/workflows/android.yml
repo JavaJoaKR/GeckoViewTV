@@ -2,6 +2,8 @@ name: Android build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
   pull_request:
   workflow_dispatch:
 permissions:
@@ -21,39 +23,122 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: platform-tools build-tools;35.0.0
           log-accepted-android-sdk-licenses: false
       - name: Install Android API 37.1
         run: sdkmanager --channel=3 "platforms;android-37.1"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.9.2'
-      - run: gradle --build-cache :app:assembleDebug :app:lintDebug
-      - name: Verify APK architecture and bundled extension
+      - name: Build APKs
+        id: build
+        env:
+          GECKO_SIGNING_KEY: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.GECKO_SIGNING_KEY || '' }}
+          GECKO_SIGNING_PASSWORD: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.GECKO_SIGNING_PASSWORD || '' }}
         run: |
+          type=debug
+          if [[ -n "$GECKO_SIGNING_KEY" || -n "$GECKO_SIGNING_PASSWORD" ]]; then
+            test -n "$GECKO_SIGNING_KEY" && test -n "$GECKO_SIGNING_PASSWORD"
+            type=release
+            export GECKO_SIGNING_FILE="$RUNNER_TEMP/geckoviewtv.p12"
+            umask 077
+            trap 'rm -f "$GECKO_SIGNING_FILE"' EXIT
+            base64 --decode <<< "$GECKO_SIGNING_KEY" > "$GECKO_SIGNING_FILE"
+          fi
+          unset GECKO_SIGNING_KEY
+          gradle --build-cache ":app:assemble${type^}" ":app:lint${type^}"
+          echo "type=$type" >> "$GITHUB_OUTPUT"
+      - name: Verify APK architecture, version and signing
+        env:
+          BUILD_TYPE: ${{ steps.build.outputs.type }}
+        run: |
+          mkdir dist
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          version=$((GITHUB_RUN_NUMBER + 1))
           for abi in armeabi-v7a arm64-v8a x86_64; do
-            apk="app/build/outputs/apk/debug/app-$abi-debug.apk"
+            apk="app/build/outputs/apk/$BUILD_TYPE/app-$abi-$BUILD_TYPE.apk"
             entries=$(unzip -Z1 "$apk")
             grep -Fx "lib/$abi/libxul.so" <<< "$entries"
             test "$(grep -cE "^lib/[^/]+/libxul[.]so$" <<< "$entries")" -eq 1
-            printf "%s: %s bytes\n" "$abi" "$(stat -c %s "$apk")" | tee -a "$GITHUB_STEP_SUMMARY"
             grep -Fx 'assets/ubol/manifest.json' <<< "$entries"
+            "$tools/aapt" dump badging "$apk" | grep -F "package: name='kr.javajoa.geckoviewtv' versionCode='$version'"
+            "$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' > "$RUNNER_TEMP/$abi.signer"
+            grep -Ex '[0-9a-f]{64}' "$RUNNER_TEMP/$abi.signer"
+            cmp "$RUNNER_TEMP/armeabi-v7a.signer" "$RUNNER_TEMP/$abi.signer"
+            printf "%s: %s bytes\n" "$abi" "$(stat -c %s "$apk")" | tee -a "$GITHUB_STEP_SUMMARY"
+            cp "$apk" "dist/GeckoViewTV-$abi.apk"
           done
+          cp "$RUNNER_TEMP/armeabi-v7a.signer" dist/SIGNER.txt
+          (cd dist && sha256sum ./*.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: GeckoViewTV-armeabi-v7a
-          path: app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk
+          path: dist/GeckoViewTV-armeabi-v7a.apk
           if-no-files-found: error
           compression-level: 0
       - uses: actions/upload-artifact@v4
         with:
           name: GeckoViewTV-arm64-v8a
-          path: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+          path: dist/GeckoViewTV-arm64-v8a.apk
           if-no-files-found: error
           compression-level: 0
       - uses: actions/upload-artifact@v4
         with:
           name: GeckoViewTV-x86_64
-          path: app/build/outputs/apk/debug/app-x86_64-debug.apk
+          path: dist/GeckoViewTV-x86_64.apk
           if-no-files-found: error
           compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: release-checksums
+          path: |
+            dist/SIGNER.txt
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+    outputs:
+      type: ${{ steps.build.outputs.type }}
+
+  publish:
+    needs: apk
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: GeckoViewTV-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-checksums
+          path: dist
+      - name: Publish versioned APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_TYPE: ${{ needs.apk.outputs.type }}
+        run: |
+          version=$((GITHUB_RUN_NUMBER + 1))
+          prior=$(gh release list --limit 1 --json tagName --exclude-drafts --exclude-pre-releases --jq '.[0].tagName // ""')
+          if [[ "$BUILD_TYPE" == release ]]; then
+            if [[ "$prior" == build-* ]]; then
+              gh release download "$prior" --pattern SIGNER.txt --dir "$RUNNER_TEMP"
+              cmp "$RUNNER_TEMP/SIGNER.txt" dist/SIGNER.txt
+            fi
+            tag="build-$version-${GITHUB_SHA:0:7}"
+            title="GeckoViewTV 0.1.$version"
+            notes="Android TV용 GeckoViewTV. MA4000은 armeabi-v7a APK를 설치하세요."
+          else
+            if [[ "$prior" == build-* ]]; then
+              echo "A signed release is already available; keeping it as the latest release."
+              exit 0
+            fi
+            tag="preview-$version-${GITHUB_SHA:0:7}"
+            title="GeckoViewTV 0.1.$version Preview"
+            notes="기기 검증용 빌드입니다. 정식 서명 키 설정 전에는 빌드 간 덮어쓰기 업데이트가 지원되지 않습니다."
+          fi
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "$title" --notes "$notes" --latest
