@@ -24,7 +24,7 @@ Android TV 리모컨으로 웹을 탐색하는 GeckoView 브라우저입니다.
 
 ## 개발
 
-JDK 21, Gradle 9.9.2, Android SDK 37, Bash, curl, Python 3을 사용합니다.
+JDK 21, Gradle 9.9.2, Android SDK 37.1, Bash, curl, Python 3을 사용합니다.
 
 ```sh
 gradle --build-cache :app:assembleDebug :app:lintDebug

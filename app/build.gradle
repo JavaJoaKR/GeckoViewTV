@@ -8,7 +8,9 @@ def extensionAssets = layout.buildDirectory.dir('generated/browserAssets')
 
 android {
     namespace 'kr.javajoa.geckoviewtv'
-    compileSdk 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId 'kr.javajoa.geckoviewtv'
