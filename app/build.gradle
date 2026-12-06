@@ -4,6 +4,8 @@ plugins {
     id 'com.android.application' version '9.5.3'
 }
 
+def extensionAssets = layout.buildDirectory.dir('generated/browserAssets')
+
 android {
     namespace 'kr.javajoa.geckoviewtv'
     compileSdk 37
@@ -29,7 +31,7 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-
+    sourceSets.main.assets.srcDir(extensionAssets.get().asFile)
 }
 
 @CacheableTask
@@ -54,11 +56,9 @@ abstract class PrepareDefaultExtension extends DefaultTask {
 
 def extension = tasks.register('prepareDefaultExtension', PrepareDefaultExtension) {
     script.set(rootProject.layout.projectDirectory.file('scripts/prepare-extension.sh'))
-    outputDirectory.set(layout.buildDirectory.dir('generated/browserAssets'))
+    outputDirectory.set(extensionAssets)
 }
-androidComponents.onVariants { variant ->
-    variant.sources.assets.addGeneratedSourceDirectory(extension) { task -> task.outputDirectory }
-}
+tasks.named('preBuild') { dependsOn extension }
 
 dependencies {
     implementation 'androidx.core:core-ktx:1.15.0'
