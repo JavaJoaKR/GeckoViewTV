@@ -47,6 +47,7 @@ class BrowserActivity : Activity() {
         var desktop = false
         var fullscreen = false
         var activatedAt = 0L
+        var pageBeforeNavigation: Page? = null
     }
 
     private val tabs = mutableListOf<Tab>()
@@ -191,8 +192,8 @@ class BrowserActivity : Activity() {
             val params = LinearLayout.LayoutParams(dp(width), dp(45)).apply { marginEnd = dp(5) }
             pageToolbar.addView(it, params)
         }
-        back = navButton("뒤로", 54) { tab.session?.goBack() }
-        forward = navButton("앞으로", 59) { tab.session?.goForward() }
+        back = navButton("←", 46) { tab.session?.goBack() }.apply { contentDescription = "뒤로" }
+        forward = navButton("→", 46) { tab.session?.goForward() }.apply { contentDescription = "앞으로" }
         navButton("홈", 47, ::openHome)
         address = button("주소 또는 검색어", ::editAddress).apply { styleAddress(home = false) }
         pageToolbar.addView(address, LinearLayout.LayoutParams(0, dp(47), 1f).apply { marginEnd = dp(6) })
@@ -202,7 +203,7 @@ class BrowserActivity : Activity() {
                 refreshChrome()
             }
         }
-        resume = navButton("페이지", 61, ::showPage)
+        resume = navButton("페이지", 75, ::showPage)
         chrome.addView(pageToolbar)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -394,7 +395,10 @@ class BrowserActivity : Activity() {
     private fun addHomeShelf(title: String, tiles: List<Button>, columns: Int) {
         addHomeHeading(title)
         for (items in tiles.chunked(columns)) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBaselineAligned(false)
+            }
             for (column in 0 until columns) {
                 val params = LinearLayout.LayoutParams(0, dp(78), 1f).apply {
                     if (column > 0) marginStart = dp(8)
@@ -418,7 +422,9 @@ class BrowserActivity : Activity() {
     }
 
     private fun siteTile(title: String, icon: Int, onClick: () -> Unit) = homeAction(title, onClick).apply {
-        setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0)
+        val glyph = getDrawable(icon)?.mutate()
+        glyph?.setBounds(0, 0, dp(30), dp(30))
+        setCompoundDrawablesRelative(null, glyph, null, null)
         compoundDrawableTintList = addressColors()
         compoundDrawablePadding = dp(5)
         setPadding(dp(8), dp(9), dp(8), dp(8))
@@ -468,6 +474,7 @@ class BrowserActivity : Activity() {
     }
 
     private fun navigate(page: Page) {
+        tab.pageBeforeNavigation = tab.page
         tab.page = page
         tab.progress = 0
         controlsVisible = false
@@ -538,7 +545,10 @@ class BrowserActivity : Activity() {
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 owner.progress = 100
-                if (success && !owner.privateMode) owner.page?.let(data::remember)
+                if (success) {
+                    owner.pageBeforeNavigation = null
+                    if (!owner.privateMode) owner.page?.let(data::remember)
+                }
                 if (owner === tab) refreshProgress()
             }
         }
@@ -554,6 +564,9 @@ class BrowserActivity : Activity() {
 
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
                 val request = downloads.request(response) ?: return
+                val previous = owner.pageBeforeNavigation
+                owner.pageBeforeNavigation = null
+                if (previous != null && owner.page?.url == response.uri) owner.page = previous
                 if (owner !== tab || panels.isOpen || downloads.busy) {
                     downloads.discard(request)
                     if (owner === tab && downloads.busy) showStatus("다운로드 중인 파일이 있어요.")
