@@ -1,3 +1,5 @@
+import org.gradle.process.ExecOperations
+
 plugins {
     id 'com.android.application' version '9.5.3'
 }
@@ -28,16 +30,35 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/browserAssets'))
 }
 
-def extension = tasks.register('prepareDefaultExtension', Exec) {
-    workingDir rootProject.projectDir
-    inputs.file rootProject.file('scripts/prepare-extension.sh')
-    outputs.dir layout.buildDirectory.dir('generated/browserAssets')
-    commandLine 'bash', 'scripts/prepare-extension.sh', layout.buildDirectory.dir('generated/browserAssets').get().asFile
+@CacheableTask
+abstract class PrepareDefaultExtension extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getScript()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @javax.inject.Inject
+    abstract ExecOperations getExecOperations()
+
+    @TaskAction
+    void prepare() {
+        execOperations.exec {
+            commandLine 'bash', script.get().asFile, outputDirectory.get().asFile
+        }
+    }
 }
-tasks.named('preBuild') { dependsOn extension }
+
+def extension = tasks.register('prepareDefaultExtension', PrepareDefaultExtension) {
+    script.set(rootProject.layout.projectDirectory.file('scripts/prepare-extension.sh'))
+    outputDirectory.set(layout.buildDirectory.dir('generated/browserAssets'))
+}
+androidComponents.onVariants { variant ->
+    variant.sources.assets.addGeneratedSourceDirectory(extension) { task -> task.outputDirectory }
+}
 
 dependencies {
     implementation 'androidx.core:core-ktx:1.15.0'
