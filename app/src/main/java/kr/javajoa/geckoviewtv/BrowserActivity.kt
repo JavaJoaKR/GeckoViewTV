@@ -64,10 +64,11 @@ class BrowserActivity : Activity() {
     private lateinit var chrome: LinearLayout
     private lateinit var home: ScrollView
     private lateinit var homeRows: LinearLayout
+    private lateinit var homeHeader: LinearLayout
+    private lateinit var pageToolbar: LinearLayout
     private lateinit var masthead: TextView
+    private lateinit var homeTabs: Button
     private lateinit var address: Button
-    private lateinit var homeButton: Button
-    private lateinit var menuButton: Button
     private lateinit var back: Button
     private lateinit var forward: Button
     private lateinit var resume: Button
@@ -121,10 +122,20 @@ class BrowserActivity : Activity() {
         }
         masthead = label("GeckoViewTV", 32f).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(0, dp(7), 0, dp(10))
+            setPadding(0, dp(4), dp(10), dp(4))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             ViewCompat.setAccessibilityHeading(this, true)
         }
-        chrome.addView(masthead)
+        homeHeader = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(masthead, LinearLayout.LayoutParams(0, -2, 1f))
+            homeTabs = button("탭", ::tabMenu)
+            addView(homeTabs, LinearLayout.LayoutParams(dp(124), dp(48)))
+            val menu = button("메뉴", ::menu)
+            addView(menu, LinearLayout.LayoutParams(dp(100), dp(48)).apply { marginStart = dp(8) })
+        }
+        chrome.addView(homeHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         address = button("주소 또는 검색어", ::editAddress).apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             textSize = 18f
@@ -132,16 +143,16 @@ class BrowserActivity : Activity() {
             setPadding(dp(17), 0, dp(12), 0)
         }
         chrome.addView(address, LinearLayout.LayoutParams(-1, dp(52)))
-        val actions = LinearLayout(this).apply {
+        pageToolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
         }
         fun action(title: String, callback: () -> Unit) = button(title, callback).also {
             val params = LinearLayout.LayoutParams(0, dp(48), 1f)
             params.setMargins(dp(4), dp(6), dp(4), 0)
-            actions.addView(it, params)
+            pageToolbar.addView(it, params)
         }
-        homeButton = action("홈", ::openHome)
+        action("홈", ::openHome)
         back = action("뒤로") { tab.session?.goBack() }
         forward = action("앞으로") { tab.session?.goForward() }
         resume = action("페이지", ::showPage)
@@ -152,8 +163,8 @@ class BrowserActivity : Activity() {
             }
         }
         tabsButton = action("탭", ::tabMenu)
-        menuButton = action("메뉴", ::menu)
-        chrome.addView(actions)
+        action("메뉴", ::menu)
+        chrome.addView(pageToolbar)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progressTintList = ColorStateList.valueOf(INK)
@@ -167,22 +178,17 @@ class BrowserActivity : Activity() {
         browser.addView(overlay, full())
         panels = BrowserPanels(root, browser, ::button, ::label)
         setContentView(root)
+        root.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) layoutInsets(tab.page == null)
+        }
     }
 
     private fun render() {
         val isHome = tab.page == null
-        masthead.visibility = if (isHome) View.VISIBLE else View.GONE
+        homeHeader.visibility = if (isHome) View.VISIBLE else View.GONE
+        pageToolbar.visibility = if (isHome) View.GONE else View.VISIBLE
         masthead.text = if (tab.privateMode) "비공개 탭" else "GeckoViewTV"
-        val pageActions = if (isHome) View.GONE else View.VISIBLE
-        if (homeButton.visibility != pageActions) {
-            homeButton.visibility = pageActions
-            back.visibility = pageActions
-            forward.visibility = pageActions
-            resume.visibility = pageActions
-            favorite.visibility = pageActions
-        }
-        resizeActions(tabsButton, isHome)
-        resizeActions(menuButton, isHome)
+        layoutInsets(isHome)
         chrome.visibility = if (isHome || controlsVisible) View.VISIBLE else View.GONE
         home.visibility = if (isHome) View.VISIBLE else View.GONE
         engine.visibility = if (isHome) View.INVISIBLE else View.VISIBLE
@@ -192,13 +198,10 @@ class BrowserActivity : Activity() {
         refreshChrome()
     }
 
-    private fun resizeActions(button: Button, onHome: Boolean) {
-        val width = if (onHome) dp(136) else 0
-        val params = button.layoutParams as LinearLayout.LayoutParams
-        if (params.width == width) return
-        params.width = width
-        params.weight = if (onHome) 0f else 1f
-        button.layoutParams = params
+    private fun layoutInsets(onHome: Boolean) {
+        val inset = if (onHome) maxOf(dp(24), (root.width - dp(1120)) / 2) else dp(28)
+        if (chrome.paddingLeft != inset) chrome.setPadding(inset, dp(14), inset, dp(12))
+        if (onHome && homeRows.paddingLeft != inset) homeRows.setPadding(inset, dp(18), inset, dp(30))
     }
 
     private fun refreshChrome() {
@@ -209,7 +212,8 @@ class BrowserActivity : Activity() {
         favorite.isEnabled = tab.page != null && !tab.privateMode
         favorite.text = if (data.favorites.any { it.url == tab.page?.url }) "저장됨" else "즐겨찾기"
         resume.isEnabled = tab.page != null
-        tabsButton.text = "탭 · ${tabs.size}"
+        val tabCount = "탭 · ${tabs.size}"
+        if (tab.page == null) homeTabs.text = tabCount else tabsButton.text = tabCount
         refreshProgress()
     }
 
@@ -504,7 +508,14 @@ class BrowserActivity : Activity() {
             "현재 탭 닫기" to ::closeCurrent,
         )
         if (data.recentlyClosed.isNotEmpty()) commands.add("최근 닫은 탭" to ::showClosedTabs)
-        panels.show("탭", actions = commands + entries)
+        panels.show(
+            "탭",
+            sections = listOf(
+                BrowserPanels.Section("열린 탭", entries),
+                BrowserPanels.Section("탭 관리", commands),
+            ),
+            focusIndex = active,
+        )
     }
 
     private fun showClosedTabs() {
@@ -522,22 +533,29 @@ class BrowserActivity : Activity() {
     }
 
     private fun menu() {
-        val actions = mutableListOf<Pair<String, () -> Unit>>(
-            "새로고침" to { tab.session?.reload() },
-            (if (tab.desktop) "모바일 사이트" else "데스크톱 사이트") to ::toggleDesktop,
-            "페이지에서 찾기" to ::findInPage,
-            "즐겨찾기" to { showPages("즐겨찾기", data.favorites) },
-            "방문 기록" to { showPages("방문 기록", data.history) },
-            blocker.label to {
-                blocker.toggle()
-                showStatus(blocker.label)
-            },
-            updater.label to updater::click,
-            "방문 기록 지우기" to ::confirmClear,
-            "정보" to ::about,
-        )
-        if (tab.page == null) actions.subList(0, 3).clear()
-        panels.show("브라우저 메뉴", actions = actions)
+        val groups = buildList {
+            if (tab.page != null) {
+                add(BrowserPanels.Section("현재 페이지", listOf(
+                    "새로고침" to { tab.session?.reload() },
+                    "페이지에서 찾기" to ::findInPage,
+                    (if (tab.desktop) "모바일 사이트" else "데스크톱 사이트") to ::toggleDesktop,
+                )))
+            }
+            add(BrowserPanels.Section("보관함", listOf(
+                "즐겨찾기" to { showPages("즐겨찾기", data.favorites) },
+                "방문 기록" to { showPages("방문 기록", data.history) },
+            )))
+            add(BrowserPanels.Section("설정", listOf(
+                blocker.label to {
+                    blocker.toggle()
+                    showStatus(blocker.label)
+                },
+                "방문 기록 지우기" to ::confirmClear,
+                updater.label to updater::click,
+                "정보" to ::about,
+            )))
+        }
+        panels.show("브라우저 메뉴", sections = groups)
     }
 
     private fun toggleDesktop() {

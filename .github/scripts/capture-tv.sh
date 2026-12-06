@@ -99,3 +99,9 @@ wait_for_ui '브라우저 메뉴'
 capture menu
 adb logcat -d -s ContentBlocker:W GeckoConsole:W > screenshots/browser-log.txt
 wait_for_ui 'uBO Lite 켜짐'
+adb shell input keyevent KEYCODE_BACK
+wait_for_ui '탭 · 1'
+tap_label '탭 · 1'
+wait_for_ui '열린 탭'
+wait_for_ui '탭 관리'
+capture tabs

@@ -19,6 +19,8 @@ internal class BrowserPanels(
     private val createButton: (String, () -> Unit) -> Button,
     private val createLabel: (String, Float) -> TextView,
 ) {
+    data class Section(val title: String, val actions: List<Pair<String, () -> Unit>>)
+
     private val context = root.context
     private var overlay: FrameLayout? = null
     private var previousFocus: View? = null
@@ -47,6 +49,8 @@ internal class BrowserPanels(
         feedback: TextView? = null,
         closeLabel: String? = "닫기",
         focusClose: Boolean = false,
+        sections: List<Section> = emptyList(),
+        focusIndex: Int = 0,
     ) {
         dismiss()
         previousFocus = root.findFocus()
@@ -93,11 +97,22 @@ internal class BrowserPanels(
             it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             rows.addView(it)
         }
-        for ((text, callback) in actions) {
-            focusables.add(addAction(rows, text) {
-                if (input == null) dismiss()
-                callback()
+        fun addActions(entries: List<Pair<String, () -> Unit>>) {
+            for ((text, callback) in entries) {
+                focusables.add(addAction(rows, text) {
+                    if (input == null) dismiss()
+                    callback()
+                })
+            }
+        }
+        addActions(actions)
+        for (section in sections) {
+            rows.addView(createLabel(section.title, 13f).apply {
+                setTextColor(0xffc2c2c2.toInt())
+                setPadding(dp(4), dp(10), 0, dp(5))
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             })
+            addActions(section.actions)
         }
         val close = closeLabel?.let { addAction(rows, it, ::dismiss).also(focusables::add) }
         for ((index, view) in focusables.withIndex()) {
@@ -114,7 +129,7 @@ internal class BrowserPanels(
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         status.bringToFront()
         overlay = layer
-        (if (focusClose) close else focusables.firstOrNull())?.requestFocus()
+        (if (focusClose) close else focusables.getOrNull(focusIndex))?.requestFocus()
         input?.post {
             if (editor === input) keyboard()?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
         }
@@ -143,6 +158,8 @@ internal class BrowserPanels(
     private fun addAction(rows: LinearLayout, text: String, click: () -> Unit): Button =
         createButton(text, click).apply {
             id = View.generateViewId()
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(13), 0, dp(11), 0)
             rows.addView(this, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
         }
 
