@@ -44,6 +44,7 @@ internal class RemotePointer(
     private val animateRing = Runnable { invalidate() }
 
     init {
+        setWillNotDraw(false)
         outline.strokeWidth = 5f * density
         rainbow.strokeWidth = 2.8f * density
     }
@@ -82,6 +83,17 @@ internal class RemotePointer(
             if (abs(hatY) > 0.5f) hatY else yAxis.takeIf { abs(it) > 0.22f } ?: 0f,
         )
         return true
+    }
+
+    fun showOnPage(show: Boolean) {
+        visibility = if (show) VISIBLE else GONE
+        if (show) {
+            bringToFront()
+            visible = true
+            invalidate()
+        } else {
+            reset()
+        }
     }
 
     fun reset() {
@@ -168,7 +180,7 @@ internal class RemotePointer(
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (!visible) return
+        if (!visible || !isShown) return
         val moving = dx != 0f || dy != 0f
         val animated = ValueAnimator.areAnimatorsEnabled()
         val angle = if (animated) (SystemClock.uptimeMillis() % 3600L) / 10f else 0f

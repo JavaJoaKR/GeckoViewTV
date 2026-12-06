@@ -186,7 +186,7 @@ class BrowserActivity : Activity() {
         chrome.visibility = if (isHome || controlsVisible) View.VISIBLE else View.GONE
         home.visibility = if (isHome) View.VISIBLE else View.GONE
         engine.visibility = if (isHome) View.INVISIBLE else View.VISIBLE
-        pointer.visibility = if (isHome || controlsVisible) View.GONE else View.VISIBLE
+        pointer.showOnPage(!isHome && !controlsVisible)
         if (isHome) populateHome()
         else if (!controlsVisible) engine.requestFocus()
         refreshChrome()

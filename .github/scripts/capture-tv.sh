@@ -85,6 +85,7 @@ if ! grep '"GET / HTTP/1.1" 200' "$fixture/server.log"; then
 fi
 sleep 2
 adb shell input keyevent KEYCODE_DPAD_RIGHT
+sleep 1
 capture cursor
 adb shell input keyevent KEYCODE_CHANNEL_DOWN
 for attempt in {1..10}; do
@@ -96,3 +97,4 @@ adb shell input keyevent KEYCODE_BACK
 adb shell input keyevent KEYCODE_MENU
 wait_for_ui '브라우저 메뉴'
 capture menu
+adb logcat -d -s ContentBlocker:W GeckoConsole:W > screenshots/browser-log.txt
