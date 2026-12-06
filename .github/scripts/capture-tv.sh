@@ -42,6 +42,8 @@ capture() {
 }
 
 wait_for_ui "GeckoViewTV"
+wait_for_ui "바로가기"
+wait_for_ui "YouTube"
 capture home
 
 fixture=$(mktemp -d)
@@ -94,6 +96,8 @@ for attempt in {1..10}; do
 done
 grep -E '/position[?]y=[1-9]' "$fixture/server.log"
 adb shell input keyevent KEYCODE_BACK
+wait_for_ui "탭 · 1"
+capture chrome
 adb shell input keyevent KEYCODE_MENU
 wait_for_ui '브라우저 메뉴'
 capture menu
