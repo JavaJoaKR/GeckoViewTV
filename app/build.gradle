@@ -1,7 +1,7 @@
 import org.gradle.process.ExecOperations
 
 plugins {
-    id 'com.android.application' version '9.5.3'
+    id 'com.android.application'
 }
 
 def extensionAssets = layout.buildDirectory.dir('generated/browserAssets')
