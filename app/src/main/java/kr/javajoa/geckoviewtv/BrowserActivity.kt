@@ -66,6 +66,8 @@ class BrowserActivity : Activity() {
     private lateinit var homeRows: LinearLayout
     private lateinit var masthead: TextView
     private lateinit var address: Button
+    private lateinit var homeButton: Button
+    private lateinit var menuButton: Button
     private lateinit var back: Button
     private lateinit var forward: Button
     private lateinit var resume: Button
@@ -76,6 +78,7 @@ class BrowserActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         data = BrowserData(this)
         setup()
@@ -125,16 +128,20 @@ class BrowserActivity : Activity() {
         address = button("주소 또는 검색어", ::editAddress).apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             textSize = 18f
+            isFocusableInTouchMode = true
             setPadding(dp(17), 0, dp(12), 0)
         }
         chrome.addView(address, LinearLayout.LayoutParams(-1, dp(52)))
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
         fun action(title: String, callback: () -> Unit) = button(title, callback).also {
             val params = LinearLayout.LayoutParams(0, dp(48), 1f)
             params.setMargins(dp(4), dp(6), dp(4), 0)
             actions.addView(it, params)
         }
-        action("홈") { openHome() }
+        homeButton = action("홈", ::openHome)
         back = action("뒤로") { tab.session?.goBack() }
         forward = action("앞으로") { tab.session?.goForward() }
         resume = action("페이지", ::showPage)
@@ -145,7 +152,7 @@ class BrowserActivity : Activity() {
             }
         }
         tabsButton = action("탭", ::tabMenu)
-        action("메뉴", ::menu)
+        menuButton = action("메뉴", ::menu)
         chrome.addView(actions)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -166,6 +173,16 @@ class BrowserActivity : Activity() {
         val isHome = tab.page == null
         masthead.visibility = if (isHome) View.VISIBLE else View.GONE
         masthead.text = if (tab.privateMode) "비공개 탭" else "GeckoViewTV"
+        val pageActions = if (isHome) View.GONE else View.VISIBLE
+        if (homeButton.visibility != pageActions) {
+            homeButton.visibility = pageActions
+            back.visibility = pageActions
+            forward.visibility = pageActions
+            resume.visibility = pageActions
+            favorite.visibility = pageActions
+        }
+        resizeActions(tabsButton, isHome)
+        resizeActions(menuButton, isHome)
         chrome.visibility = if (isHome || controlsVisible) View.VISIBLE else View.GONE
         home.visibility = if (isHome) View.VISIBLE else View.GONE
         engine.visibility = if (isHome) View.INVISIBLE else View.VISIBLE
@@ -173,6 +190,15 @@ class BrowserActivity : Activity() {
         if (isHome) populateHome()
         else if (!controlsVisible) engine.requestFocus()
         refreshChrome()
+    }
+
+    private fun resizeActions(button: Button, onHome: Boolean) {
+        val width = if (onHome) dp(136) else 0
+        val params = button.layoutParams as LinearLayout.LayoutParams
+        if (params.width == width) return
+        params.width = width
+        params.weight = if (onHome) 0f else 1f
+        button.layoutParams = params
     }
 
     private fun refreshChrome() {
@@ -265,9 +291,9 @@ class BrowserActivity : Activity() {
             navigate(Page(url))
         }
         input.setOnEditorActionListener { _, action, event ->
-            val keyboardEnter = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP
+            val keyboardEnter = event?.keyCode == KeyEvent.KEYCODE_ENTER
             if (action != EditorInfo.IME_ACTION_GO && !keyboardEnter) return@setOnEditorActionListener false
-            submit()
+            if (event == null || event.action == KeyEvent.ACTION_UP) submit()
             true
         }
         val suggestions = if (tab.page == null && !tab.privateMode) data.quickLinks().map { page ->
@@ -605,7 +631,7 @@ class BrowserActivity : Activity() {
         if (tab.fullscreen) controlsVisible = false
         window.decorView.systemUiVisibility = if (tab.fullscreen) (
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        ) else 0
+        ) else View.SYSTEM_UI_FLAG_FULLSCREEN
         render()
     }
 

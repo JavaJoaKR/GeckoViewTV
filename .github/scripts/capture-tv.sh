@@ -18,6 +18,24 @@ wait_for_ui() {
   return 1
 }
 
+tap_label() {
+  adb shell uiautomator dump /sdcard/browser-test.xml >/dev/null
+  local point x y
+  point=$(adb shell cat /sdcard/browser-test.xml | python3 -c '
+import re, sys
+import xml.etree.ElementTree as ET
+for node in ET.parse(sys.stdin).iter("node"):
+    if node.get("text") == sys.argv[1] and node.get("enabled") == "true":
+        left, top, right, bottom = map(int, re.findall(r"[0-9]+", node.attrib["bounds"]))
+        print((left + right) // 2, (top + bottom) // 2)
+        break
+else:
+    raise SystemExit("No enabled control: " + sys.argv[1])
+' "$1")
+  read -r x y <<< "$point"
+  adb shell input tap "$x" "$y"
+}
+
 capture() {
   adb exec-out screencap -p > "screenshots/$1.png"
   test -s "screenshots/$1.png"
@@ -52,14 +70,19 @@ server=$!
 trap 'kill "$server" 2>/dev/null || true; rm -rf "$fixture"' EXIT
 adb reverse tcp:8876 tcp:8876
 adb shell input keyevent KEYCODE_DPAD_CENTER
-wait_for_ui "주소 또는 검색어"
+wait_for_ui "android.widget.EditText"
 adb shell input text 'http://127.0.0.1:8876/'
-adb shell input keyevent KEYCODE_ENTER
+wait_for_ui '127.0.0.1:8876'
+tap_label '열기'
 for attempt in {1..25}; do
   if grep -q '"GET / HTTP/1.1" 200' "$fixture/server.log"; then break; fi
   sleep 1
 done
-grep '"GET / HTTP/1.1" 200' "$fixture/server.log"
+if ! grep '"GET / HTTP/1.1" 200' "$fixture/server.log"; then
+  cat "$fixture/server.log"
+  capture failure
+  exit 1
+fi
 sleep 2
 adb shell input keyevent KEYCODE_DPAD_RIGHT
 capture cursor
