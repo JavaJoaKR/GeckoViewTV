@@ -32,11 +32,11 @@ internal class RemotePointer(
 
     fun key(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (code !in setOf(
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            )
-        ) return select(event)
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
+            else -> return select(event)
+        }
         when (event.action) {
             KeyEvent.ACTION_DOWN -> held.add(code)
             KeyEvent.ACTION_UP -> held.remove(code)

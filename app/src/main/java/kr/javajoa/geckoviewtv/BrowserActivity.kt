@@ -1,7 +1,6 @@
 package kr.javajoa.geckoviewtv
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -15,7 +14,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -23,7 +21,6 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import org.mozilla.geckoview.AllowOrDeny
@@ -32,6 +29,7 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebRequestError
 
 class BrowserActivity : Activity() {
@@ -49,6 +47,11 @@ class BrowserActivity : Activity() {
     private val tab get() = tabs[active]
     private var controlsVisible = true
     private var orientationStateFromPage = false
+    private lateinit var root: FrameLayout
+    private lateinit var browser: FrameLayout
+    private lateinit var panels: BrowserPanels
+    private var homeFavorites: List<Page>? = null
+    private var homeHistory: List<Page>? = null
     private lateinit var updater: BrowserUpdater
     private lateinit var data: BrowserData
     private lateinit var blocker: ContentBlocker
@@ -76,19 +79,21 @@ class BrowserActivity : Activity() {
         blocker = ContentBlocker(runtime, data, ::refreshChrome)
         blocker.prepare()
         activate(0)
-        updater = BrowserUpdater(this)
+        updater = BrowserUpdater(this, ::showStatus)
         updater.check()
     }
 
     private fun setup() {
-        val frame = FrameLayout(this).apply { setBackgroundColor(CANVAS) }
+        root = FrameLayout(this)
+        browser = FrameLayout(this).apply { setBackgroundColor(CANVAS) }
+        root.addView(browser, full())
         engine = GeckoView(this).apply {
             id = View.generateViewId()
             isFocusableInTouchMode = true
         }
         pointer = RemotePointer(this, engine)
-        frame.addView(engine, full())
-        frame.addView(pointer, full())
+        browser.addView(engine, full())
+        browser.addView(pointer, full())
 
         homeRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -137,8 +142,9 @@ class BrowserActivity : Activity() {
             addView(chrome)
             addView(home, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        frame.addView(overlay, full())
-        setContentView(frame)
+        browser.addView(overlay, full())
+        panels = BrowserPanels(root, browser, ::button, ::label)
+        setContentView(root)
     }
 
     private fun render() {
@@ -153,7 +159,7 @@ class BrowserActivity : Activity() {
     }
 
     private fun refreshChrome() {
-        if (tabs.isEmpty()) return
+        if (tabs.isEmpty() || chrome.visibility != View.VISIBLE) return
         address.text = tab.page?.url ?: "주소 또는 검색어"
         back.isEnabled = tab.canBack
         forward.isEnabled = tab.canForward
@@ -161,11 +167,19 @@ class BrowserActivity : Activity() {
         favorite.text = if (data.favorites.any { it.url == tab.page?.url }) "저장됨" else "즐겨찾기"
         resume.isEnabled = tab.page != null
         tabsButton.text = "탭 · ${tabs.size}"
+        refreshProgress()
+    }
+
+    private fun refreshProgress() {
+        if (chrome.visibility != View.VISIBLE) return
         progress.visibility = if (tab.progress < 100 && tab.page != null) View.VISIBLE else View.INVISIBLE
-        progress.progress = tab.progress
+        if (progress.progress != tab.progress) progress.progress = tab.progress
     }
 
     private fun populateHome() {
+        if (homeFavorites === data.favorites && homeHistory === data.history) return
+        homeFavorites = data.favorites
+        homeHistory = data.history
         homeRows.removeAllViews()
         homeRows.addView(label("GeckoViewTV", 29f))
         addHomeSection("즐겨찾기", data.favorites, "페이지 메뉴에서 즐겨찾기를 추가할 수 있어요.")
@@ -195,35 +209,18 @@ class BrowserActivity : Activity() {
             setText(tab.page?.url.orEmpty())
             selectAll()
         }
-        val wrapper = FrameLayout(this).apply {
-            setPadding(dp(24), dp(4), dp(24), 0)
-            addView(input, ViewGroup.LayoutParams(-1, -2))
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("주소 또는 검색어")
-            .setView(wrapper)
-            .setNegativeButton("취소", null)
-            .setPositiveButton("열기", null)
-            .create()
         fun submit() {
             val url = addressFor(input.text.toString()) ?: return
-            dialog.dismiss()
+            panels.dismiss()
             navigate(Page(url))
         }
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() }
-            input.setOnEditorActionListener { _, action, event ->
-                if (action != EditorInfo.IME_ACTION_GO &&
-                    !(event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP)
-                ) return@setOnEditorActionListener false
-                submit()
-                true
-            }
-            input.requestFocus()
-            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-            input.post { inputMethod().showSoftInput(input, InputMethodManager.SHOW_IMPLICIT) }
+        input.setOnEditorActionListener { _, action, event ->
+            val keyboardEnter = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP
+            if (action != EditorInfo.IME_ACTION_GO && !keyboardEnter) return@setOnEditorActionListener false
+            submit()
+            true
         }
-        dialog.show()
+        panels.show("주소 또는 검색어", actions = listOf("열기" to ::submit, "취소" to { panels.dismiss() }), input = input, closeLabel = null)
     }
 
     private fun navigate(page: Page) {
@@ -279,25 +276,25 @@ class BrowserActivity : Activity() {
             }
 
             override fun onLoadError(session: GeckoSession, uri: String?, error: WebRequestError): GeckoResult<String>? {
-                if (owner === tab) toast("페이지를 열지 못했어요. 주소와 연결을 확인하세요.")
+                if (owner === tab) showStatus("페이지를 열지 못했어요. 주소와 연결을 확인하세요.")
                 return null
             }
         }
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 owner.progress = 0
-                if (owner === tab) refreshChrome()
+                if (owner === tab) refreshProgress()
             }
 
             override fun onProgressChange(session: GeckoSession, progress: Int) {
                 owner.progress = progress
-                if (owner === tab) refreshChrome()
+                if (owner === tab) refreshProgress()
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 owner.progress = 100
                 if (success) owner.page?.let(data::remember)
-                if (owner === tab) refreshChrome()
+                if (owner === tab) refreshProgress()
             }
         }
         session.contentDelegate = object : GeckoSession.ContentDelegate {
@@ -319,7 +316,7 @@ class BrowserActivity : Activity() {
                     controlsVisible = true
                     render()
                     address.requestFocus()
-                    toast("페이지가 중단됐어요. 페이지 버튼을 눌러 다시 여세요.")
+                    showStatus("페이지가 중단됐어요. 페이지 버튼을 눌러 다시 여세요.")
                 }
                 owner.session = null
                 owner.fullscreen = false
@@ -391,7 +388,7 @@ class BrowserActivity : Activity() {
 
     private fun addTab() {
         if (tabs.size >= MAX_TABS) {
-            toast("열린 탭을 닫은 뒤 새 탭을 열 수 있어요.")
+            showStatus("열린 탭을 닫은 뒤 새 탭을 열 수 있어요.")
             return
         }
         tabs.add(Tab())
@@ -406,37 +403,28 @@ class BrowserActivity : Activity() {
     }
 
     private fun tabMenu() {
-        val entries = tabs.map { it.page?.title ?: "홈" }.toMutableList()
-        entries.add("새 탭")
-        entries.add("현재 탭 닫기")
-        AlertDialog.Builder(this).setTitle("탭")
-            .setItems(entries.toTypedArray()) { _, index ->
-                when (index) {
-                    tabs.size -> addTab()
-                    tabs.size + 1 -> closeCurrent()
-                    else -> activate(index)
-                }
-            }.setNegativeButton("닫기", null).show()
+        val entries = tabs.mapIndexed { index, item ->
+            (item.page?.title ?: "홈") to { activate(index) }
+        }
+        panels.show("탭", actions = entries + listOf("새 탭" to ::addTab, "현재 탭 닫기" to ::closeCurrent))
     }
 
     private fun menu() {
         val actions = mutableListOf<Pair<String, () -> Unit>>(
             "새로고침" to { tab.session?.reload() },
             (if (tab.desktop) "모바일 사이트" else "데스크톱 사이트") to ::toggleDesktop,
-            "즐겨찾기" to { pagesDialog("즐겨찾기", data.favorites) },
-            "방문 기록" to { pagesDialog("방문 기록", data.history) },
+            "즐겨찾기" to { showPages("즐겨찾기", data.favorites) },
+            "방문 기록" to { showPages("방문 기록", data.history) },
             blocker.label to {
                 blocker.toggle()
-                toast(blocker.label)
+                showStatus(blocker.label)
             },
             updater.label to updater::click,
             "방문 기록 지우기" to ::confirmClear,
             "정보" to ::about,
         )
         if (tab.page == null) actions.subList(0, 2).clear()
-        AlertDialog.Builder(this).setTitle("브라우저 메뉴")
-            .setItems(actions.map { it.first }.toTypedArray()) { _, index -> actions[index].second() }
-            .setNegativeButton("닫기", null).show()
+        panels.show("브라우저 메뉴", actions = actions)
     }
 
     private fun toggleDesktop() {
@@ -451,29 +439,32 @@ class BrowserActivity : Activity() {
         tab.session?.reload()
     }
 
-    private fun pagesDialog(title: String, pages: List<Page>) {
-        val dialog = AlertDialog.Builder(this).setTitle(title).setNegativeButton("닫기", null)
-        if (pages.isEmpty()) dialog.setMessage("저장된 페이지가 없어요.")
-        else dialog.setItems(pages.map { it.title }.toTypedArray()) { _, index -> navigate(pages[index]) }
-        dialog.show()
+    private fun showPages(title: String, pages: List<Page>) {
+        panels.show(title, message = if (pages.isEmpty()) "저장된 페이지가 없어요." else null,
+            actions = pages.map { page -> page.title to { navigate(page) } })
     }
 
     private fun confirmClear() {
-        AlertDialog.Builder(this).setTitle("방문 기록을 지울까요?")
-            .setMessage("열린 탭과 로그인 정보는 유지돼요.")
-            .setNegativeButton("취소", null)
-            .setPositiveButton("지우기") { _, _ ->
+        panels.show(
+            "방문 기록을 지울까요?",
+            message = "열린 탭과 로그인 정보는 유지돼요.",
+            actions = listOf("지우기" to {
                 data.clearHistory()
                 if (tab.page == null) populateHome()
-            }.show()
+            }),
+            closeLabel = "취소",
+            focusClose = true,
+        )
     }
 
     private fun about() {
-        AlertDialog.Builder(this).setTitle("GeckoViewTV")
-            .setMessage("GeckoView 기반 Android TV 브라우저\n${blocker.label}\n\nuBlock Origin Lite · Raymond Hill · GPL-3.0")
-            .setNeutralButton("확장 소스") { _, _ ->
+        panels.show(
+            "GeckoViewTV",
+            message = "GeckoView 기반 Android TV 브라우저\n${blocker.label}\n\nuBlock Origin Lite · Raymond Hill · GPL-3.0",
+            actions = listOf("확장 소스" to {
                 navigate(Page("https://github.com/uBlockOrigin/uBOL-home"))
-            }.setPositiveButton("닫기", null).show()
+            }),
+        )
     }
 
     private fun updateFullscreen() {
@@ -489,9 +480,15 @@ class BrowserActivity : Activity() {
     private fun keyboardVisible() =
         ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
 
-    private fun inputMethod() = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (panels.isOpen) {
+            if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+                if (event.action == KeyEvent.ACTION_UP) panels.dismiss()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+        if (handleChannelScroll(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_MENU && event.action == KeyEvent.ACTION_UP) {
             if (tab.page != null && !controlsVisible) showControls() else menu()
             return true
@@ -506,14 +503,33 @@ class BrowserActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private fun handleChannelScroll(event: KeyEvent): Boolean {
+        val direction = when (event.keyCode) {
+            KeyEvent.KEYCODE_CHANNEL_UP -> -1
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> 1
+            else -> return false
+        }
+        if (tab.page == null || keyboardVisible()) return false
+        val session = engine.session ?: return false
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val step = if (event.repeatCount == 0) 0.52 else 0.20
+            session.panZoomController.scrollBy(
+                ScreenLength.fromPixels(0.0),
+                ScreenLength.fromPixels(engine.height * step * direction),
+            )
+        }
+        return true
+    }
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!controlsVisible && tab.page != null && !keyboardVisible() && pointer.motion(event)) return true
+        if (!panels.isOpen && !controlsVisible && tab.page != null && !keyboardVisible() && pointer.motion(event)) return true
         return super.dispatchGenericMotionEvent(event)
     }
 
     @Deprecated("Activity handles Android TV’s BACK key")
     override fun onBackPressed() {
         when {
+            panels.isOpen -> panels.dismiss()
             tab.fullscreen -> tab.session?.exitFullScreen()
             !controlsVisible -> showControls()
             tab.canBack -> tab.session?.goBack()
@@ -578,7 +594,7 @@ class BrowserActivity : Activity() {
         cornerRadius = dp(6).toFloat()
     }
 
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    private fun showStatus(message: String) = panels.showStatus(message)
 
     private companion object {
         const val MAX_TABS = 8

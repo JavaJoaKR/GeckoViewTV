@@ -9,13 +9,15 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
-internal class BrowserUpdater(private val activity: Activity) {
+internal class BrowserUpdater(
+    private val activity: Activity,
+    private val onStatus: (String) -> Unit,
+) {
     private val preferences = activity.getSharedPreferences("updates", Activity.MODE_PRIVATE)
     private val worker = Executors.newSingleThreadExecutor()
     private val readyApk = File(activity.cacheDir, "updates/update.apk")
@@ -78,7 +80,7 @@ internal class BrowserUpdater(private val activity: Activity) {
             } finally {
                 activity.runOnUiThread {
                     state = if (available) State.READY else State.IDLE
-                    if (!activity.isDestroyed && !activity.isFinishing) message?.let(::toast)
+                    if (!activity.isDestroyed && !activity.isFinishing) message?.let(onStatus)
                 }
             }
         }
@@ -140,7 +142,7 @@ internal class BrowserUpdater(private val activity: Activity) {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         } catch (error: RuntimeException) {
             waitingForPermission = false
-            toast("TV의 앱 설치 확인 화면을 열지 못했어요.")
+            onStatus("TV의 앱 설치 확인 화면을 열지 못했어요.")
         }
     }
 
@@ -175,7 +177,6 @@ internal class BrowserUpdater(private val activity: Activity) {
         }
     }
 
-    private fun toast(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
     fun close() = worker.shutdownNow()
 
     private companion object {

@@ -51,7 +51,7 @@ internal class BrowserData(context: Context) {
         private set
 
     fun remember(page: Page) {
-        if (!webUrl(page.url)) return
+        if (history.firstOrNull() == page || !webUrl(page.url)) return
         history = (listOf(page) + history.filterNot { it.url == page.url }).take(80)
         prefs.edit().putString("history", json(history)).apply()
     }
