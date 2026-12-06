@@ -61,6 +61,7 @@ jobs:
             grep -Fx "lib/$abi/libxul.so" <<< "$entries"
             test "$(grep -cE "^lib/[^/]+/libxul[.]so$" <<< "$entries")" -eq 1
             grep -Fx 'assets/ubol/manifest.json' <<< "$entries"
+            grep -Fx 'assets/ubol/_locales/en/messages.json' <<< "$entries"
             "$tools/aapt" dump badging "$apk" | grep -F "package: name='kr.javajoa.geckoviewtv' versionCode='$version'"
             "$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' > "$RUNNER_TEMP/$abi.signer"
             grep -Ex '[0-9a-f]{64}' "$RUNNER_TEMP/$abi.signer"
