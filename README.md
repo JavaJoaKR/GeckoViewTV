@@ -42,7 +42,15 @@ GeckoView 소스와 라이선스는 [Mozilla Firefox 소스](https://github.com/
 
 GitHub Actions 리포지토리 시크릿에 기존 배포 키가 있다면 그 키를 계속 사용합니다. 첫 배포라면 별도의 PKCS#12 키를 생성하고 아래 두 시크릿을 등록하세요.
 
-- \`GECKO_SIGNING_KEY\` · \`geckoviewtv\` 별칭을 가진 PKCS#12 파일의 Base64 텍스트
-- \`GECKO_SIGNING_PASSWORD\` · 해당 저장소의 비밀번호. 키와 저장소의 비밀번호는 같아야 합니다.
+- `GECKO_SIGNING_KEY` · `geckoviewtv` 별칭을 가진 PKCS#12 파일의 Base64 텍스트
+- `GECKO_SIGNING_PASSWORD` · 해당 저장소의 비밀번호. 키와 저장소의 비밀번호는 같아야 합니다.
 
-등록한 다음 \`main\`의 Android build 워크플로를 실행하면 서명된 APK가 게시됩니다. 워크플로는 이전 정식 릴리스의 인증서 지문과 새 파일의 인증서 지문을 비교합니다. 프리뷰에서 첫 정식 릴리스로 전환할 때는 앱 서명이 달라 재설치가 필요합니다.
+키가 없다면 JDK의 `keytool`로 생성할 수 있습니다. 키 파일과 비밀번호는 Git에 커밋하지 않습니다.
+
+```sh
+umask 077
+keytool -genkeypair -storetype PKCS12 -keystore geckoviewtv.p12 \
+  -alias geckoviewtv -keyalg RSA -keysize 4096 -validity 10000
+```
+
+등록한 다음 `main`의 Android build 워크플로를 실행하면 서명된 APK가 게시됩니다. 워크플로는 이전 정식 릴리스의 인증서 지문과 새 파일의 인증서 지문을 비교합니다. 프리뷰에서 첫 정식 릴리스로 전환할 때는 앱 서명이 달라 재설치가 필요합니다.
