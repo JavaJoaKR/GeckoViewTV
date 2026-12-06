@@ -12,6 +12,8 @@ Android TV 리모컨으로 웹을 탐색하는 GeckoView 브라우저입니다.
 
 ## APK 다운로드
 
+지니TV MA4000에서는 Downloader 앱에 **2470846**을 입력하면 최신 ARM32 APK를 받을 수 있습니다.
+
 Android 8.0 이상을 지원합니다.
 
 | 기기 ABI | 최신 APK |

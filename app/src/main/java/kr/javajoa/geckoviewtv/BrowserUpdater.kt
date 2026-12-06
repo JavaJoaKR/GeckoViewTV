@@ -11,33 +11,33 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.core.content.FileProvider
-import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 internal class BrowserUpdater(private val activity: Activity) {
-    private data class Asset(val version: Long, val url: String, val size: Long, val hash: String)
-
     private val preferences = activity.getSharedPreferences("updates", Activity.MODE_PRIVATE)
     private val worker = Executors.newSingleThreadExecutor()
     private val readyApk = File(activity.cacheDir, "updates/update.apk")
-    private var busy = false
-    private var ready = false
+    private enum class State { IDLE, CHECKING, DOWNLOADING, READY }
+
+    private var state = State.IDLE
     private var waitingForPermission = false
 
     val label: String
-        get() = when {
-            busy -> "업데이트 확인 또는 다운로드 중"
-            ready -> "업데이트 설치"
-            else -> "업데이트 확인"
+        get() = when (state) {
+            State.IDLE -> "업데이트 확인"
+            State.CHECKING -> "업데이트 확인 중"
+            State.DOWNLOADING -> "업데이트 다운로드 중"
+            State.READY -> "업데이트 설치"
         }
 
     fun click() {
-        if (busy) return
-        if (ready) install() else check(automatic = false)
+        when (state) {
+            State.IDLE -> check(automatic = false)
+            State.READY -> install()
+            State.CHECKING, State.DOWNLOADING -> Unit
+        }
     }
 
     fun resume() {
@@ -47,8 +47,8 @@ internal class BrowserUpdater(private val activity: Activity) {
     }
 
     fun check(automatic: Boolean = true) {
-        if (busy) return
-        busy = true
+        if (state == State.CHECKING || state == State.DOWNLOADING) return
+        state = State.CHECKING
         worker.execute {
             var available = false
             var message: String? = null
@@ -61,8 +61,9 @@ internal class BrowserUpdater(private val activity: Activity) {
                 val age = System.currentTimeMillis() - preferences.getLong("checked", 0)
                 if (!automatic || age !in 0 until CHECK_INTERVAL) {
                     val abi = deviceAbi()
-                    val asset = latestAsset(abi)
+                    val asset = UpdateReleases.latest(abi)
                     if (asset != null && asset.version > maxOf(current, cached ?: 0)) {
+                        activity.runOnUiThread { state = State.DOWNLOADING }
                         download(asset, installed)
                         available = true
                         message = "다운로드를 완료했어요. 메뉴에서 업데이트 설치를 선택하세요."
@@ -76,59 +77,20 @@ internal class BrowserUpdater(private val activity: Activity) {
                 if (!automatic) message = "업데이트를 확인하지 못했어요. 연결과 저장 공간을 확인하세요."
             } finally {
                 activity.runOnUiThread {
-                    busy = false
-                    ready = available
+                    state = if (available) State.READY else State.IDLE
                     if (!activity.isDestroyed && !activity.isFinishing) message?.let(::toast)
                 }
             }
         }
     }
 
-    private fun latestAsset(abi: String): Asset? {
-        val release = connect("https://api.github.com/repos/$REPO/releases/latest", API_HOSTS).let { connection ->
-            try {
-                connection.inputStream.bufferedReader().use { reader ->
-                    val buffer = CharArray(4096)
-                    val body = StringBuilder()
-                    while (true) {
-                        val count = reader.read(buffer)
-                        if (count < 0) break
-                        require(body.length + count <= 256 * 1024)
-                        body.append(buffer, 0, count)
-                    }
-                    JSONObject(body.toString())
-                }
-            } finally {
-                connection.disconnect()
-            }
-        }
-        if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null
-        val tag = release.optString("tag_name")
-        val match = RELEASE_TAG.matchEntire(tag) ?: return null
-        val target = match.groupValues[1].toLong()
-        val name = "GeckoViewTV-$abi.apk"
-        val canonical = "https://github.com/$REPO/releases/download/$tag/$name"
-        val assets = release.getJSONArray("assets")
-        for (i in 0 until assets.length()) {
-            val entry = assets.getJSONObject(i)
-            if (entry.optString("name") != name || entry.optString("state") != "uploaded") continue
-            require(entry.optString("browser_download_url") == canonical)
-            val hash = HASH.matchEntire(entry.optString("digest"))?.groupValues?.get(1)
-                ?: error("Release digest missing")
-            val size = entry.optLong("size")
-            require(size in 1..MAX_APK_BYTES)
-            return Asset(target, canonical, size, hash)
-        }
-        error("No release APK for this ABI")
-    }
-
-    private fun download(asset: Asset, installed: PackageInfo) {
+    private fun download(asset: UpdateReleases.Asset, installed: PackageInfo) {
         val directory = readyApk.parentFile ?: error("Cache directory unavailable")
         check(directory.isDirectory || directory.mkdirs())
         val temporary = File.createTempFile("download-", ".apk", directory)
         try {
             val sha = MessageDigest.getInstance("SHA-256")
-            val connection = connect(asset.url, DOWNLOAD_HOSTS)
+            val connection = UpdateReleases.openDownload(asset)
             var total = 0L
             try {
                 connection.inputStream.use { input ->
@@ -151,6 +113,7 @@ internal class BrowserUpdater(private val activity: Activity) {
             val hash = sha.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
             require(total == asset.size && hash == asset.hash)
             require(verifiedVersion(temporary, installed) == asset.version)
+            check(!Thread.currentThread().isInterrupted)
             check(temporary.renameTo(readyApk))
         } finally {
             temporary.delete()
@@ -159,7 +122,7 @@ internal class BrowserUpdater(private val activity: Activity) {
 
     private fun install() {
         if (!readyApk.isFile) {
-            ready = false
+            state = State.IDLE
             check(automatic = false)
             return
         }
@@ -179,29 +142,6 @@ internal class BrowserUpdater(private val activity: Activity) {
             waitingForPermission = false
             toast("TV의 앱 설치 확인 화면을 열지 못했어요.")
         }
-    }
-
-    private fun connect(address: String, hosts: Set<String>): HttpURLConnection {
-        var url = URL(address)
-        repeat(5) {
-            require(url.protocol == "https" && url.host in hosts && url.userInfo == null && url.port in listOf(-1, 443))
-            val connection = url.openConnection() as HttpURLConnection
-            try {
-                connection.instanceFollowRedirects = false
-                connection.connectTimeout = 15_000
-                connection.readTimeout = 25_000
-                connection.setRequestProperty("User-Agent", "GeckoViewTV")
-                val status = connection.responseCode
-                if (status == HttpURLConnection.HTTP_OK) return connection
-                require(status in 300..399)
-                url = URL(url, connection.getHeaderField("Location") ?: error("Redirect location missing"))
-            } catch (error: Exception) {
-                connection.disconnect()
-                throw error
-            }
-            connection.disconnect()
-        }
-        error("Too many redirects")
     }
 
     private fun deviceAbi(): String = Build.SUPPORTED_ABIS.firstOrNull {
@@ -239,12 +179,6 @@ internal class BrowserUpdater(private val activity: Activity) {
     fun close() = worker.shutdownNow()
 
     private companion object {
-        const val REPO = "JavaJoaKR/GeckoViewTV"
         const val CHECK_INTERVAL = 6L * 60 * 60 * 1000
-        const val MAX_APK_BYTES = 256L * 1024 * 1024
-        val RELEASE_TAG = Regex("build-([1-9][0-9]*)-[0-9a-f]{7}")
-        val HASH = Regex("sha256:([0-9a-f]{64})")
-        val API_HOSTS = setOf("api.github.com")
-        val DOWNLOAD_HOSTS = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
     }
 }
