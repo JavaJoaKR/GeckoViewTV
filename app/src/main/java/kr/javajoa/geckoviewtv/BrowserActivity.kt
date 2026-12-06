@@ -206,7 +206,7 @@ class BrowserActivity : Activity() {
         val wide = resources.configuration.screenWidthDp >= 620
         val library = LinearLayout(this).apply {
             orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            baselineAligned = false
+            setBaselineAligned(false)
         }
         for ((index, section) in listOf(
             homeSection("즐겨찾기", data.favorites, "저장한 페이지가 없어요."),
