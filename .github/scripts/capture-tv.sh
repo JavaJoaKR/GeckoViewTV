@@ -113,3 +113,19 @@ assert any(
 ), "The selected tab did not receive focus"
 '
 capture tabs
+adb shell input keyevent KEYCODE_BACK
+tap_label '즐겨찾기'
+wait_for_ui '저장됨'
+tap_label '홈'
+wait_for_ui '열린 탭 이어보기'
+wait_for_ui '즐겨찾기'
+capture start-page
+
+visits_before=$(grep -c '"GET / HTTP/1.1" 200' "$fixture/server.log")
+# The first action after the address is the open tab. It can be resumed with the D-pad.
+adb shell input keyevent KEYCODE_DPAD_DOWN
+adb shell input keyevent KEYCODE_DPAD_CENTER
+sleep 1
+adb shell input keyevent KEYCODE_BACK
+wait_for_ui 'http://127.0.0.1:8876/'
+test "$(grep -c '"GET / HTTP/1.1" 200' "$fixture/server.log")" = "$visits_before"

@@ -43,10 +43,12 @@ class BrowserActivity : Activity() {
         var progress = 100
         var desktop = false
         var fullscreen = false
+        var activatedAt = 0L
     }
 
     private val tabs = mutableListOf<Tab>()
     private var active = 0
+    private var activationOrder = 0L
     private val tab get() = tabs[active]
     private var controlsVisible = true
     private var orientationStateFromPage = false
@@ -56,6 +58,9 @@ class BrowserActivity : Activity() {
     private var homeFavorites: List<Page>? = null
     private var homeHistory: List<Page>? = null
     private var homePrivate: Boolean? = null
+    private var homeOpenTabs: List<Pair<Int, Page>> = emptyList()
+    private var homeColumns = 0
+    private var firstHomeAction = View.NO_ID
     private lateinit var updater: BrowserUpdater
     private lateinit var data: BrowserData
     private lateinit var blocker: ContentBlocker
@@ -179,7 +184,11 @@ class BrowserActivity : Activity() {
         panels = BrowserPanels(root, browser, ::button, ::label)
         setContentView(root)
         root.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
-            if (right - left != oldRight - oldLeft) layoutInsets(tab.page == null)
+            if (right - left != oldRight - oldLeft) {
+                val onHome = tab.page == null
+                layoutInsets(onHome)
+                if (onHome) populateHome()
+            }
         }
     }
 
@@ -194,7 +203,8 @@ class BrowserActivity : Activity() {
         engine.visibility = if (isHome) View.INVISIBLE else View.VISIBLE
         pointer.showOnPage(!isHome && !controlsVisible)
         if (isHome) populateHome()
-        else if (!controlsVisible) engine.requestFocus()
+        address.nextFocusDownId = if (isHome) firstHomeAction else View.NO_ID
+        if (!isHome && !controlsVisible) engine.requestFocus()
         refreshChrome()
     }
 
@@ -224,59 +234,91 @@ class BrowserActivity : Activity() {
     }
 
     private fun populateHome() {
-        if (homePrivate == tab.privateMode && homeFavorites === data.favorites && homeHistory === data.history) return
-        homePrivate = tab.privateMode
+        val privateMode = tab.privateMode
+        val columns = when {
+            home.width >= dp(760) -> 4
+            home.width >= dp(440) -> 3
+            else -> 2
+        }
+        val openTabs = if (privateMode) emptyList() else tabs.withIndex()
+            .filter { (index, item) -> index != active && !item.privateMode && item.page != null }
+            .sortedByDescending { it.value.activatedAt }
+            .mapNotNull { (index, item) -> item.page?.let { index to it } }
+            .take(columns)
+        if (homePrivate == privateMode && homeFavorites === data.favorites && homeHistory === data.history &&
+            homeOpenTabs == openTabs && homeColumns == columns
+        ) return
+
+        homePrivate = privateMode
         homeFavorites = data.favorites
         homeHistory = data.history
+        homeOpenTabs = openTabs
+        homeColumns = columns
         homeRows.removeAllViews()
-        if (tab.privateMode) {
+        firstHomeAction = View.NO_ID
+        address.nextFocusDownId = View.NO_ID
+        if (privateMode) {
             homeRows.addView(label("이 탭에서 연 페이지는 방문 기록과 탭 복원에 저장되지 않아요.", 17f))
             return
         }
-        val wide = resources.configuration.screenWidthDp >= 620
-        val library = LinearLayout(this).apply {
-            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            setBaselineAligned(false)
+        if (openTabs.isNotEmpty()) {
+            addHomeShelf("열린 탭 이어보기", openTabs.map { (index, page) ->
+                homeTile(page) { activate(index) }
+            }, columns)
         }
-        for ((index, section) in listOf(
-            homeSection("즐겨찾기", data.favorites, "저장한 페이지가 없어요."),
-            homeSection("최근 방문", data.history, "방문 기록이 없어요."),
-        ).withIndex()) {
-            val params = if (wide) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2)
-            if (index > 0) {
-                if (wide) params.marginStart = dp(16) else params.topMargin = dp(14)
+        val favorites = data.favorites.take(columns * 2)
+        if (favorites.isNotEmpty()) {
+            addHomeShelf("즐겨찾기", favorites.map { page ->
+                homeTile(page) { navigate(page) }
+            }, columns)
+        }
+        val shownUrls = (openTabs.map { it.second.url } + favorites.map { it.url }).toSet()
+        val recents = data.history.asSequence().filterNot { it.url in shownUrls }.take(5).toList()
+        if (recents.isNotEmpty()) {
+            addHomeHeading("최근 방문")
+            for (page in recents) {
+                val row = homeTile(page) { navigate(page) }
+                homeRows.addView(row, LinearLayout.LayoutParams(-1, dp(55)).apply { bottomMargin = dp(6) })
             }
-            library.addView(section, params)
         }
-        homeRows.addView(library)
     }
 
-    private fun homeSection(title: String, pages: List<Page>, empty: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(12), dp(9), dp(12), dp(12))
-        background = rounded(RAIL, divider = true)
-        addView(label(title, 20f).apply {
+    private fun addHomeHeading(title: String) {
+        homeRows.addView(label(title, 21f).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(dp(4), dp(4), 0, dp(10))
+            setPadding(0, dp(4), 0, dp(10))
             ViewCompat.setAccessibilityHeading(this, true)
         })
-        if (pages.isEmpty()) {
-            addView(label(empty, 15f).apply {
-                setTextColor(MUTED)
-                setPadding(dp(4), 0, 0, dp(8))
-            })
-        }
-        for (page in pages.take(8)) {
-            val host = runCatching { URI(page.url).host }.getOrNull()
-            val name = page.title.ifBlank { host ?: page.url }
-            val description = if (host == null || name == host || name == page.url) name else "$name\n$host"
-            val row = button(description) { navigate(page) }.apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                maxLines = 2
-                setPadding(dp(12), dp(5), dp(12), dp(5))
+    }
+
+    private fun addHomeShelf(title: String, tiles: List<Button>, columns: Int) {
+        addHomeHeading(title)
+        for (items in tiles.chunked(columns)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (column in 0 until columns) {
+                val params = LinearLayout.LayoutParams(0, dp(78), 1f).apply {
+                    if (column > 0) marginStart = dp(8)
+                }
+                row.addView(items.getOrNull(column) ?: View(this), params)
             }
-            addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-            row.minHeight = dp(52)
+            homeRows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
+    }
+
+    private fun homeTile(page: Page, onClick: () -> Unit): Button {
+        val host = runCatching { URI(page.url).host }.getOrNull()
+        val title = page.title.ifBlank { host ?: page.url }
+        val caption = if (host == null || title == host || title == page.url) title else "$title\n$host"
+        return button(caption, onClick).apply {
+            id = View.generateViewId()
+            if (firstHomeAction == View.NO_ID) {
+                firstHomeAction = id
+                address.nextFocusDownId = id
+            }
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            textSize = 16f
+            maxLines = 2
+            setPadding(dp(13), dp(5), dp(11), dp(5))
         }
     }
 
@@ -448,6 +490,7 @@ class BrowserActivity : Activity() {
     private fun activate(index: Int) {
         detach()
         active = index
+        tab.activatedAt = ++activationOrder
         controlsVisible = tab.page == null
         if (tab.page != null) attach(load = true)
         updateFullscreen()
