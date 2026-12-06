@@ -29,7 +29,7 @@ internal class ContentBlocker(
         busy = true
         failed = false
         onChange()
-        controller.ensureBuiltIn("resource://android/assets/ubol/", "uBOLite@raymondhill.net")
+        controller.ensureBuiltIn("resource://android/assets/ubol/", "uBOLiteRedux@raymondhill.net")
             .accept({ installed -> if (installed != null) apply(installed, data.blockingEnabled) else fail(null) }, ::fail)
     }
 

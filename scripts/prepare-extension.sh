@@ -22,7 +22,7 @@ destination = Path(os.environ["UBOL_DEST"])
 with zipfile.ZipFile(sys.argv[1]) as archive:
     manifest = json.loads(archive.read("manifest.json"))
     spec = manifest["browser_specific_settings"]["gecko"]
-    if spec["id"] != "uBOLite@raymondhill.net" or manifest["manifest_version"] != 3:
+    if spec["id"] != "uBOLiteRedux@raymondhill.net" or manifest["manifest_version"] != 3:
         raise SystemExit(f"Unexpected uBlock Origin Lite manifest: {spec.get('id')!r}")
     print(f"Bundling uBlock Origin Lite manifest {manifest['version']}")
     if destination.exists():
