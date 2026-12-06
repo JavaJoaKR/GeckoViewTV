@@ -25,6 +25,7 @@ internal class BrowserPanels(
     private var overlay: FrameLayout? = null
     private var previousFocus: View? = null
     private var editor: EditText? = null
+    private var onCancel: (() -> Unit)? = null
     private val status = createLabel("", 15f).apply {
         setPadding(dp(16), dp(10), dp(16), dp(10))
         background = surface(0xff323232.toInt())
@@ -51,12 +52,14 @@ internal class BrowserPanels(
         focusClose: Boolean = false,
         sections: List<Section> = emptyList(),
         focusIndex: Int = 0,
+        cancelAction: (() -> Unit)? = null,
     ) {
         dismiss()
         previousFocus = root.findFocus()
         browser.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         editor = input
+        onCancel = cancelAction
 
         val layer = FrameLayout(context).apply {
             setBackgroundColor(if (feedback == null) 0x98000000.toInt() else 0x24000000)
@@ -100,7 +103,7 @@ internal class BrowserPanels(
         fun addActions(entries: List<Pair<String, () -> Unit>>) {
             for ((text, callback) in entries) {
                 focusables.add(addAction(rows, text) {
-                    if (input == null) dismiss()
+                    if (input == null) dismiss(cancelled = false)
                     callback()
                 })
             }
@@ -114,7 +117,7 @@ internal class BrowserPanels(
             })
             addActions(section.actions)
         }
-        val close = closeLabel?.let { addAction(rows, it, ::dismiss).also(focusables::add) }
+        val close = closeLabel?.let { addAction(rows, it) { dismiss() }.also(focusables::add) }
         for ((index, view) in focusables.withIndex()) {
             view.nextFocusUpId = focusables.getOrElse(index - 1) { view }.id
             view.nextFocusDownId = focusables.getOrElse(index + 1) { view }.id
@@ -138,8 +141,10 @@ internal class BrowserPanels(
         }
     }
 
-    fun dismiss() {
+    fun dismiss(cancelled: Boolean = true) {
         val layer = overlay ?: return
+        val cancel = onCancel
+        onCancel = null
         editor?.let { keyboard()?.hideSoftInputFromWindow(it.windowToken, 0) }
         editor = null
         root.removeView(layer)
@@ -148,6 +153,7 @@ internal class BrowserPanels(
         browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         previousFocus?.takeIf { it.isShown }?.requestFocus()
         previousFocus = null
+        if (cancelled) cancel?.invoke()
     }
 
     fun showStatus(message: String) {

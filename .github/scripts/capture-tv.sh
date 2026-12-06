@@ -67,7 +67,20 @@ a{color:inherit}
 </main>
 <script>addEventListener('scroll', () => fetch('/position?y=' + Math.round(scrollY)));</script>
 HTML
-python3 -m http.server 8876 --bind 127.0.0.1 --directory "$fixture" > "$fixture/server.log" 2>&1 &
+printf 'Synthetic download used by the browser UI test.\n' > "$fixture/listening-notes.txt"
+python3 - "$fixture" > "$fixture/server.log" 2>&1 <<'PY_SERVER' &
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import sys
+
+class TestFiles(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        if self.path == "/listening-notes.txt":
+            self.send_header("Content-Disposition", "attachment; filename=listening-notes.txt")
+        super().end_headers()
+
+ThreadingHTTPServer(("127.0.0.1", 8876), partial(TestFiles, directory=sys.argv[1])).serve_forever()
+PY_SERVER
 server=$!
 trap 'kill "$server" 2>/dev/null || true; rm -rf "$fixture"' EXIT
 adb reverse tcp:8876 tcp:8876
@@ -133,3 +146,18 @@ sleep 1
 adb shell input keyevent KEYCODE_BACK
 wait_for_ui 'http://127.0.0.1:8876/'
 test "$(grep -c '"GET / HTTP/1.1" 200' "$fixture/server.log")" = "$visits_before"
+
+tap_label 'http://127.0.0.1:8876/'
+wait_for_ui "android.widget.EditText"
+adb shell input text 'http://127.0.0.1:8876/listening-notes.txt'
+wait_for_ui 'listening-notes.txt'
+tap_label '열기'
+wait_for_ui '파일 다운로드'
+tap_label '저장'
+wait_for_ui '다운로드 완료'
+adb shell input keyevent KEYCODE_BACK
+adb shell input keyevent KEYCODE_MENU
+wait_for_ui '브라우저 메뉴'
+tap_label '다운로드'
+wait_for_ui 'listening-notes.txt'
+capture downloads

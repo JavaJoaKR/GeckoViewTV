@@ -34,6 +34,8 @@ import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebRequestError
+import org.mozilla.geckoview.WebResponse
+import java.io.File
 import java.net.URI
 
 class BrowserActivity : Activity() {
@@ -62,6 +64,7 @@ class BrowserActivity : Activity() {
     private var homeOpenTabs: List<Pair<Int, Page>> = emptyList()
     private var homeColumns = 0
     private var firstHomeAction = View.NO_ID
+    private lateinit var downloads: BrowserDownloads
     private lateinit var updater: BrowserUpdater
     private lateinit var data: BrowserData
     private lateinit var blocker: ContentBlocker
@@ -93,6 +96,7 @@ class BrowserActivity : Activity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         data = BrowserData(this)
         setup()
+        downloads = BrowserDownloads(this, ::showStatus)
         tabs.addAll(data.restoreTabs().map { Tab(it) })
         if (tabs.isEmpty()) tabs.add(Tab())
         blocker = ContentBlocker(runtime, data, ::refreshChrome)
@@ -548,6 +552,23 @@ class BrowserActivity : Activity() {
                 if (owner === tab) updateFullscreen()
             }
 
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                val request = downloads.request(response) ?: return
+                if (owner !== tab || panels.isOpen || downloads.busy) {
+                    downloads.discard(request)
+                    if (owner === tab && downloads.busy) showStatus("다운로드 중인 파일이 있어요.")
+                    return
+                }
+                panels.show(
+                    "파일 다운로드",
+                    message = request.filename,
+                    actions = listOf("저장" to { downloads.save(request) }),
+                    closeLabel = "취소",
+                    focusClose = true,
+                    cancelAction = { downloads.discard(request) },
+                )
+            }
+
             override fun onCrash(session: GeckoSession) = onKill(session)
 
             override fun onKill(session: GeckoSession) {
@@ -670,16 +691,18 @@ class BrowserActivity : Activity() {
 
     private fun showClosedTabs() {
         panels.show("최근 닫은 탭", actions = data.recentlyClosed.map { page ->
-            page.title to {
-                if (tabs.size >= MAX_TABS) {
-                    showStatus("열린 탭을 닫은 뒤 다시 시도하세요.")
-                } else {
-                    data.forgetClosed(page)
-                    tabs.add(Tab(page))
-                    activate(tabs.lastIndex)
-                }
-            }
+            page.title to { reopenClosed(page) }
         })
+    }
+
+    private fun reopenClosed(page: Page) {
+        if (tabs.size >= MAX_TABS) {
+            showStatus("열린 탭을 닫은 뒤 다시 시도하세요.")
+            return
+        }
+        data.forgetClosed(page)
+        tabs.add(Tab(page))
+        activate(tabs.lastIndex)
     }
 
     private fun menu() {
@@ -694,6 +717,7 @@ class BrowserActivity : Activity() {
             add(BrowserPanels.Section("보관함", listOf(
                 "즐겨찾기" to { showPages("즐겨찾기", data.favorites) },
                 "방문 기록" to { showPages("방문 기록", data.history) },
+                "다운로드" to ::showDownloads,
             )))
             add(BrowserPanels.Section("설정", listOf(
                 blocker.label to {
@@ -765,6 +789,49 @@ class BrowserActivity : Activity() {
         )
     }
 
+    private fun showDownloads() = showDownloadPage(0)
+
+    private fun showDownloadPage(page: Int) {
+        val files = downloads.files()
+        val lastPage = ((files.size - 1).coerceAtLeast(0)) / 12
+        val current = page.coerceIn(0, lastPage)
+        val message = when {
+            downloads.busy -> "파일을 내려받고 있어요."
+            files.isEmpty() -> "저장된 파일이 없어요."
+            else -> null
+        }
+        val actions = files.drop(current * 12).take(12).map { file ->
+            "${file.name} · ${downloads.size(file)}" to { showDownload(file, current) }
+        }.toMutableList()
+        if (current > 0) actions.add("이전 페이지" to { showDownloadPage(current - 1) })
+        if (current < lastPage) actions.add("다음 페이지" to { showDownloadPage(current + 1) })
+        panels.show("다운로드", message = message, actions = actions)
+    }
+
+    private fun showDownload(file: File, page: Int) {
+        panels.show(
+            file.name,
+            actions = listOf(
+                (if (downloads.isApk(file)) "설치 요청" else "파일 열기") to { downloads.open(file) },
+                "삭제" to { confirmDownloadDelete(file, page) },
+                "목록으로" to { showDownloadPage(page) },
+            ),
+        )
+    }
+
+    private fun confirmDownloadDelete(file: File, page: Int) {
+        panels.show(
+            "다운로드 파일을 지울까요?",
+            message = file.name,
+            actions = listOf("지우기" to {
+                downloads.delete(file)
+                showDownloadPage(page)
+            }),
+            closeLabel = "취소",
+            focusClose = true,
+        )
+    }
+
     private fun showPages(title: String, pages: List<Page>) {
         panels.show(title, message = if (pages.isEmpty()) "저장된 페이지가 없어요." else null,
             actions = pages.map { page -> page.title to { navigate(page) } })
@@ -816,7 +883,7 @@ class BrowserActivity : Activity() {
             }
             return super.dispatchKeyEvent(event)
         }
-        if (handleChannelScroll(event)) return true
+        if (browserShortcut(event) || handleChannelScroll(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_MENU && event.action == KeyEvent.ACTION_UP) {
             if (tab.page != null && !controlsVisible) showControls() else menu()
             return true
@@ -846,6 +913,23 @@ class BrowserActivity : Activity() {
                 ScreenLength.fromPixels(engine.height * step * direction),
             )
         }
+        return true
+    }
+
+    private fun browserShortcut(event: KeyEvent): Boolean {
+        if (!event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
+        val shortcut: () -> Unit = when (event.keyCode) {
+            KeyEvent.KEYCODE_L -> ::editAddress
+            KeyEvent.KEYCODE_T -> if (event.isShiftPressed) {
+                { data.recentlyClosed.firstOrNull()?.let(::reopenClosed) }
+            } else {
+                { addTab(privateMode = tab.privateMode) }
+            }
+            KeyEvent.KEYCODE_W -> ::closeCurrent
+            KeyEvent.KEYCODE_F -> ::findInPage
+            else -> return false
+        }
+        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) shortcut()
         return true
     }
 
@@ -887,6 +971,8 @@ class BrowserActivity : Activity() {
     }
 
     override fun onDestroy() {
+        panels.dismiss()
+        downloads.close()
         updater.close()
         detach()
         tabs.forEach { item -> item.session?.let { if (it.isOpen) it.close() } }
