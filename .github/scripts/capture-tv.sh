@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mkdir -p screenshots
+adb shell wm size 1600x900
+adb shell wm density 160
+adb install tv-apk/GeckoViewTV-x86_64.apk
+adb shell am start -W -n kr.javajoa.geckoviewtv/.BrowserActivity
+
+wait_for_ui() {
+  local label=$1
+  local hierarchy
+  for attempt in {1..8}; do
+    hierarchy=$(adb shell uiautomator dump /sdcard/browser-test.xml >/dev/null && adb shell cat /sdcard/browser-test.xml)
+    if [[ "$hierarchy" == *"$label"* ]]; then return; fi
+  done
+  printf 'Expected UI: %s\n' "$label" >&2
+  return 1
+}
+
+capture() {
+  adb exec-out screencap -p > "screenshots/$1.png"
+  test -s "screenshots/$1.png"
+}
+
+wait_for_ui "GeckoViewTV"
+capture home
+
+fixture=$(mktemp -d)
+cat > "$fixture/index.html" <<'HTML'
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Picture and Sound</title>
+<style>
+html {color-scheme:dark} body {font:20px system-ui;background:#111;color:#f1f1f1;margin:0}
+main {margin:auto;max-width:1000px;padding:68px 40px} h1{font-size:64px;margin:0 0 18px}
+h2 {font-size:30px} p{color:#bbb} section{padding:36px 0;border-top:1px solid #424242;min-height:450px}
+a{color:inherit}
+</style>
+<main>
+<h1>Picture and Sound</h1>
+<p>Screen and audio settings for watching on a television.</p>
+<section><h2>Picture</h2><p>Adjust the screen to your room and viewing distance.</p><a href="#sound">Jump to Sound</a></section>
+<section id="sound"><h2>Sound</h2><p>Choose the audio output and check the listening level.</p></section>
+<section><h2>Playback</h2><p>Review your video and caption preferences.</p></section>
+</main>
+<script>addEventListener('scroll', () => fetch('/position?y=' + Math.round(scrollY)));</script>
+HTML
+python3 -m http.server 8876 --bind 127.0.0.1 --directory "$fixture" > "$fixture/server.log" 2>&1 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true; rm -rf "$fixture"' EXIT
+adb reverse tcp:8876 tcp:8876
+adb shell input keyevent KEYCODE_DPAD_CENTER
+wait_for_ui "주소 또는 검색어"
+adb shell input text 'http://127.0.0.1:8876/'
+adb shell input keyevent KEYCODE_ENTER
+for attempt in {1..25}; do
+  if grep -q '"GET / HTTP/1.1" 200' "$fixture/server.log"; then break; fi
+  sleep 1
+done
+grep '"GET / HTTP/1.1" 200' "$fixture/server.log"
+sleep 2
+adb shell input keyevent KEYCODE_DPAD_RIGHT
+capture cursor
+adb shell input keyevent KEYCODE_CHANNEL_DOWN
+for attempt in {1..10}; do
+  if grep -Eq '/position[?]y=[1-9]' "$fixture/server.log"; then break; fi
+  sleep 1
+done
+grep -E '/position[?]y=[1-9]' "$fixture/server.log"
+adb shell input keyevent KEYCODE_BACK
+adb shell input keyevent KEYCODE_MENU
+wait_for_ui '브라우저 메뉴'
+capture menu

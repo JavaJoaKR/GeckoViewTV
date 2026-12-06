@@ -44,6 +44,7 @@ internal class BrowserPanels(
         message: String? = null,
         actions: List<Pair<String, () -> Unit>> = emptyList(),
         input: EditText? = null,
+        feedback: TextView? = null,
         closeLabel: String? = "닫기",
         focusClose: Boolean = false,
     ) {
@@ -54,16 +55,18 @@ internal class BrowserPanels(
         editor = input
 
         val layer = FrameLayout(context).apply {
-            setBackgroundColor(0x98000000.toInt())
+            setBackgroundColor(if (feedback == null) 0x98000000.toInt() else 0x24000000)
             isClickable = true
             accessibilityPaneTitleCompat(title)
         }
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = surface(0xff222222.toInt())
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(18), dp(18), dp(18), dp(14))
             isClickable = true
-            addView(createLabel(title, 22f))
+            addView(createLabel(title, 24f).apply {
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+            })
         }
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -85,6 +88,11 @@ internal class BrowserPanels(
             rows.addView(input, LinearLayout.LayoutParams(-1, dp(50)))
             focusables.add(input)
         }
+        feedback?.let {
+            it.setPadding(0, dp(8), 0, dp(8))
+            it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            rows.addView(it)
+        }
         for ((text, callback) in actions) {
             focusables.add(addAction(rows, text) {
                 if (input == null) dismiss()
@@ -99,7 +107,7 @@ internal class BrowserPanels(
             view.nextFocusRightId = view.id
         }
 
-        val width = dp(430).coerceAtMost((root.width - dp(28)).coerceAtLeast(dp(140)))
+        val width = dp(if (feedback == null) 430 else 300).coerceAtMost((root.width - dp(28)).coerceAtLeast(dp(140)))
         layer.addView(panel, FrameLayout.LayoutParams(width, -1, Gravity.END).apply {
             setMargins(dp(14), dp(14), dp(14), dp(14))
         })
@@ -135,7 +143,7 @@ internal class BrowserPanels(
     private fun addAction(rows: LinearLayout, text: String, click: () -> Unit): Button =
         createButton(text, click).apply {
             id = View.generateViewId()
-            rows.addView(this, LinearLayout.LayoutParams(-1, dp(45)).apply { bottomMargin = dp(5) })
+            rows.addView(this, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
         }
 
     private fun surface(color: Int) = GradientDrawable().apply {

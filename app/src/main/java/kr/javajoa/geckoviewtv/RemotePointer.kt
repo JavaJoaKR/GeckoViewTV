@@ -1,9 +1,11 @@
 package kr.javajoa.geckoviewtv
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.SweepGradient
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -18,7 +20,18 @@ internal class RemotePointer(
     context: Context,
     private val web: GeckoView,
 ) : View(context) {
-    private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.argb(224, 16, 16, 16)
+    }
+    private val rainbow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        shader = SweepGradient(0f, 0f, intArrayOf(
+            0xffffb8d1.toInt(), 0xffffc2a7.toInt(), 0xffffe6a3.toInt(),
+            0xffc5efbc.toInt(), 0xff9ae9e6.toInt(), 0xffafc8ff.toInt(),
+            0xffd6b7ff.toInt(), 0xffffb8d1.toInt(),
+        ), null)
+    }
     private var x = 0f
     private var y = 0f
     private var dx = 0f
@@ -28,6 +41,12 @@ internal class RemotePointer(
     private var visible = false
     private val density = resources.displayMetrics.density
     private val frame = Runnable { advance() }
+    private val animateRing = Runnable { invalidate() }
+
+    init {
+        outline.strokeWidth = 5f * density
+        rainbow.strokeWidth = 2.8f * density
+    }
     private val held = linkedSetOf<Int>()
 
     fun key(event: KeyEvent): Boolean {
@@ -68,6 +87,7 @@ internal class RemotePointer(
     fun reset() {
         held.clear()
         removeCallbacks(frame)
+        removeCallbacks(animateRing)
         dx = 0f
         dy = 0f
         visible = false
@@ -100,9 +120,10 @@ internal class RemotePointer(
         val now = SystemClock.uptimeMillis()
         val elapsed = (now - lastFrame).coerceIn(1L, 35L)
         val acceleration = ((now - heldAt) / 550f).coerceAtMost(1f)
-        val step = density * (120f + acceleration * 810f) * elapsed / 1000f
+        val speed = if (held.isEmpty()) 1f else 0.5f
+        val step = density * (120f + acceleration * 810f) * elapsed / 1000f * speed
         lastFrame = now
-        val margin = 9 * density
+        val margin = 11 * density
         val nextX = x + dx * step
         val nextY = y + dy * step
         x = nextX.coerceIn(margin, (width - margin).coerceAtLeast(margin))
@@ -148,9 +169,18 @@ internal class RemotePointer(
 
     override fun onDraw(canvas: Canvas) {
         if (!visible) return
-        ink.color = Color.BLACK
-        canvas.drawCircle(x, y, 8 * density, ink)
-        ink.color = Color.WHITE
-        canvas.drawCircle(x, y, 5 * density, ink)
+        val moving = dx != 0f || dy != 0f
+        val animated = ValueAnimator.areAnimatorsEnabled()
+        val angle = if (animated) (SystemClock.uptimeMillis() % 3600L) / 10f else 0f
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.drawCircle(0f, 0f, 8f * density, outline)
+        canvas.rotate(angle)
+        canvas.drawCircle(0f, 0f, 8f * density, rainbow)
+        canvas.restore()
+        if (animated && !moving && isShown && hasWindowFocus()) {
+            removeCallbacks(animateRing)
+            postDelayed(animateRing, 42L)
+        }
     }
 }

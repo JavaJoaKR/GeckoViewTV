@@ -3,11 +3,13 @@ package kr.javajoa.geckoviewtv
 import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.text.TextUtils
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -31,9 +33,10 @@ import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebRequestError
+import java.net.URI
 
 class BrowserActivity : Activity() {
-    private class Tab(var page: Page? = null) {
+    private class Tab(var page: Page? = null, val privateMode: Boolean = false) {
         var session: GeckoSession? = null
         var canBack = false
         var canForward = false
@@ -52,6 +55,7 @@ class BrowserActivity : Activity() {
     private lateinit var panels: BrowserPanels
     private var homeFavorites: List<Page>? = null
     private var homeHistory: List<Page>? = null
+    private var homePrivate: Boolean? = null
     private lateinit var updater: BrowserUpdater
     private lateinit var data: BrowserData
     private lateinit var blocker: ContentBlocker
@@ -60,6 +64,7 @@ class BrowserActivity : Activity() {
     private lateinit var chrome: LinearLayout
     private lateinit var home: ScrollView
     private lateinit var homeRows: LinearLayout
+    private lateinit var masthead: TextView
     private lateinit var address: Button
     private lateinit var back: Button
     private lateinit var forward: Button
@@ -97,7 +102,7 @@ class BrowserActivity : Activity() {
 
         homeRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(48), dp(20), dp(48), dp(32))
+            setPadding(dp(28), dp(18), dp(28), dp(30))
         }
         home = ScrollView(this).apply {
             addView(homeRows)
@@ -109,13 +114,23 @@ class BrowserActivity : Activity() {
         chrome = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(RAIL)
-            setPadding(dp(36), dp(12), dp(36), dp(10))
+            setPadding(dp(28), dp(12), dp(28), dp(10))
         }
-        address = button("주소 또는 검색어", ::editAddress)
-        chrome.addView(address, LinearLayout.LayoutParams(-1, dp(46)))
+        masthead = label("GeckoViewTV", 32f).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(0, dp(7), 0, dp(10))
+            ViewCompat.setAccessibilityHeading(this, true)
+        }
+        chrome.addView(masthead)
+        address = button("주소 또는 검색어", ::editAddress).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            textSize = 18f
+            setPadding(dp(17), 0, dp(12), 0)
+        }
+        chrome.addView(address, LinearLayout.LayoutParams(-1, dp(52)))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun action(title: String, callback: () -> Unit) = button(title, callback).also {
-            val params = LinearLayout.LayoutParams(0, dp(44), 1f)
+            val params = LinearLayout.LayoutParams(0, dp(48), 1f)
             params.setMargins(dp(4), dp(6), dp(4), 0)
             actions.addView(it, params)
         }
@@ -149,6 +164,8 @@ class BrowserActivity : Activity() {
 
     private fun render() {
         val isHome = tab.page == null
+        masthead.visibility = if (isHome) View.VISIBLE else View.GONE
+        masthead.text = if (tab.privateMode) "비공개 탭" else "GeckoViewTV"
         chrome.visibility = if (isHome || controlsVisible) View.VISIBLE else View.GONE
         home.visibility = if (isHome) View.VISIBLE else View.GONE
         engine.visibility = if (isHome) View.INVISIBLE else View.VISIBLE
@@ -163,7 +180,7 @@ class BrowserActivity : Activity() {
         address.text = tab.page?.url ?: "주소 또는 검색어"
         back.isEnabled = tab.canBack
         forward.isEnabled = tab.canForward
-        favorite.isEnabled = tab.page != null
+        favorite.isEnabled = tab.page != null && !tab.privateMode
         favorite.text = if (data.favorites.any { it.url == tab.page?.url }) "저장됨" else "즐겨찾기"
         resume.isEnabled = tab.page != null
         tabsButton.text = "탭 · ${tabs.size}"
@@ -177,26 +194,59 @@ class BrowserActivity : Activity() {
     }
 
     private fun populateHome() {
-        if (homeFavorites === data.favorites && homeHistory === data.history) return
+        if (homePrivate == tab.privateMode && homeFavorites === data.favorites && homeHistory === data.history) return
+        homePrivate = tab.privateMode
         homeFavorites = data.favorites
         homeHistory = data.history
         homeRows.removeAllViews()
-        homeRows.addView(label("GeckoViewTV", 29f))
-        addHomeSection("즐겨찾기", data.favorites, "페이지 메뉴에서 즐겨찾기를 추가할 수 있어요.")
-        addHomeSection("최근 방문", data.history, "최근에 방문한 페이지가 여기에 표시돼요.")
-    }
-
-    private fun addHomeSection(title: String, pages: List<Page>, empty: String) {
-        val heading = label(title, 19f).apply { setPadding(0, dp(16), 0, dp(6)) }
-        homeRows.addView(heading)
-        if (pages.isEmpty()) {
-            homeRows.addView(label(empty, 14f).apply { setTextColor(MUTED) })
+        if (tab.privateMode) {
+            homeRows.addView(label("이 탭에서 연 페이지는 방문 기록과 탭 복원에 저장되지 않아요.", 17f))
             return
         }
-        pages.take(10).forEach { page ->
-            val row = button(page.title.ifBlank { page.url }) { navigate(page) }
-            val params = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(5) }
-            homeRows.addView(row, params)
+        val wide = resources.configuration.screenWidthDp >= 620
+        val library = LinearLayout(this).apply {
+            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            baselineAligned = false
+        }
+        for ((index, section) in listOf(
+            homeSection("즐겨찾기", data.favorites, "저장한 페이지가 없어요."),
+            homeSection("최근 방문", data.history, "방문 기록이 없어요."),
+        ).withIndex()) {
+            val params = if (wide) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2)
+            if (index > 0) {
+                if (wide) params.marginStart = dp(16) else params.topMargin = dp(14)
+            }
+            library.addView(section, params)
+        }
+        homeRows.addView(library)
+    }
+
+    private fun homeSection(title: String, pages: List<Page>, empty: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(9), dp(12), dp(12))
+        background = rounded(RAIL, divider = true)
+        addView(label(title, 20f).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(4), dp(4), 0, dp(10))
+            ViewCompat.setAccessibilityHeading(this, true)
+        })
+        if (pages.isEmpty()) {
+            addView(label(empty, 15f).apply {
+                setTextColor(MUTED)
+                setPadding(dp(4), 0, 0, dp(8))
+            })
+        }
+        for (page in pages.take(8)) {
+            val host = runCatching { URI(page.url).host }.getOrNull()
+            val name = page.title.ifBlank { host ?: page.url }
+            val description = if (host == null || name == host || name == page.url) name else "$name\n$host"
+            val row = button(description) { navigate(page) }.apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                maxLines = 2
+                setPadding(dp(12), dp(5), dp(12), dp(5))
+            }
+            addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            row.minHeight = dp(52)
         }
     }
 
@@ -220,7 +270,18 @@ class BrowserActivity : Activity() {
             submit()
             true
         }
-        panels.show("주소 또는 검색어", actions = listOf("열기" to ::submit, "취소" to { panels.dismiss() }), input = input, closeLabel = null)
+        val suggestions = if (tab.page == null && !tab.privateMode) data.quickLinks().map { page ->
+            page.title to {
+                panels.dismiss()
+                navigate(page)
+            }
+        } else emptyList()
+        panels.show(
+            "주소 또는 검색어",
+            actions = listOf("열기" to ::submit) + suggestions,
+            input = input,
+            closeLabel = "취소",
+        )
     }
 
     private fun navigate(page: Page) {
@@ -235,6 +296,7 @@ class BrowserActivity : Activity() {
     private fun newSession(owner: Tab): GeckoSession {
         val session = GeckoSession(
             GeckoSessionSettings.Builder()
+                .usePrivateMode(owner.privateMode)
                 .userAgentMode(if (owner.desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
                     else GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
                 .viewportMode(if (owner.desktop) GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
@@ -293,7 +355,7 @@ class BrowserActivity : Activity() {
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 owner.progress = 100
-                if (success) owner.page?.let(data::remember)
+                if (success && !owner.privateMode) owner.page?.let(data::remember)
                 if (owner === tab) refreshProgress()
             }
         }
@@ -372,8 +434,8 @@ class BrowserActivity : Activity() {
 
     private fun openHome() {
         if (tab.page != null) {
-            val blank = tabs.indexOfFirst { it.page == null }
-            if (blank >= 0) activate(blank) else addTab()
+            val blank = tabs.indexOfFirst { it.page == null && it.privateMode == tab.privateMode }
+            if (blank >= 0) activate(blank) else addTab(privateMode = tab.privateMode)
         } else {
             address.requestFocus()
         }
@@ -386,33 +448,58 @@ class BrowserActivity : Activity() {
         address.requestFocus()
     }
 
-    private fun addTab() {
+    private fun addTab(privateMode: Boolean = false) {
         if (tabs.size >= MAX_TABS) {
             showStatus("열린 탭을 닫은 뒤 새 탭을 열 수 있어요.")
             return
         }
-        tabs.add(Tab())
+        tabs.add(Tab(privateMode = privateMode))
         activate(tabs.lastIndex)
     }
 
     private fun closeCurrent() {
         detach()
-        tabs.removeAt(active).session?.let { if (it.isOpen) it.close() }
+        val closed = tabs.removeAt(active)
+        if (!closed.privateMode) closed.page?.let(data::rememberClosed)
+        closed.session?.let { if (it.isOpen) it.close() }
         if (tabs.isEmpty()) tabs.add(Tab())
         activate(active.coerceAtMost(tabs.lastIndex))
     }
 
     private fun tabMenu() {
         val entries = tabs.mapIndexed { index, item ->
-            (item.page?.title ?: "홈") to { activate(index) }
+            val title = item.page?.title ?: "홈"
+            val label = if (item.privateMode) "비공개 · $title" else title
+            (if (index == active) "현재 탭 · $label" else label) to { activate(index) }
         }
-        panels.show("탭", actions = entries + listOf("새 탭" to ::addTab, "현재 탭 닫기" to ::closeCurrent))
+        val commands = mutableListOf<Pair<String, () -> Unit>>(
+            "새 탭" to { addTab() },
+            "새 비공개 탭" to { addTab(privateMode = true) },
+            "현재 탭 닫기" to ::closeCurrent,
+        )
+        if (data.recentlyClosed.isNotEmpty()) commands.add("최근 닫은 탭" to ::showClosedTabs)
+        panels.show("탭", actions = commands + entries)
+    }
+
+    private fun showClosedTabs() {
+        panels.show("최근 닫은 탭", actions = data.recentlyClosed.map { page ->
+            page.title to {
+                if (tabs.size >= MAX_TABS) {
+                    showStatus("열린 탭을 닫은 뒤 다시 시도하세요.")
+                } else {
+                    data.forgetClosed(page)
+                    tabs.add(Tab(page))
+                    activate(tabs.lastIndex)
+                }
+            }
+        })
     }
 
     private fun menu() {
         val actions = mutableListOf<Pair<String, () -> Unit>>(
             "새로고침" to { tab.session?.reload() },
             (if (tab.desktop) "모바일 사이트" else "데스크톱 사이트") to ::toggleDesktop,
+            "페이지에서 찾기" to ::findInPage,
             "즐겨찾기" to { showPages("즐겨찾기", data.favorites) },
             "방문 기록" to { showPages("방문 기록", data.history) },
             blocker.label to {
@@ -423,7 +510,7 @@ class BrowserActivity : Activity() {
             "방문 기록 지우기" to ::confirmClear,
             "정보" to ::about,
         )
-        if (tab.page == null) actions.subList(0, 2).clear()
+        if (tab.page == null) actions.subList(0, 3).clear()
         panels.show("브라우저 메뉴", actions = actions)
     }
 
@@ -437,6 +524,51 @@ class BrowserActivity : Activity() {
             else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         showPage()
         tab.session?.reload()
+    }
+
+    private fun findInPage() {
+        if (tab.page == null) return
+        val owner = tab
+        val finder = attach(load = true).finder
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            hint = "찾을 단어"
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+        }
+        val result = label("", 15f)
+        var previous = ""
+        var request = 0
+        val search: (Boolean) -> Unit = { backwards ->
+            val query = input.text.toString().trim()
+            if (query.isNotEmpty()) {
+                val id = ++request
+                val flags = if (backwards) GeckoSession.FINDER_FIND_BACKWARDS else 0
+                finder.find(query.takeUnless { it == previous }, flags).accept({ match ->
+                    if (owner === tab && id == request && result.isAttachedToWindow) {
+                        result.text = when {
+                            match == null || !match.found -> "일치하는 텍스트가 없어요."
+                            match.total <= 0 -> "${match.current}번째 일치"
+                            else -> "${match.current} / ${match.total}"
+                        }
+                    }
+                }, {
+                    if (id == request && result.isAttachedToWindow) result.text = "페이지에서 찾지 못했어요."
+                })
+                previous = query
+            }
+        }
+        input.setOnEditorActionListener { _, action, _ ->
+            if (action != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            search(false)
+            true
+        }
+        panels.show(
+            "페이지에서 찾기",
+            actions = listOf("다음 일치" to { search(false) }, "이전 일치" to { search(true) }),
+            input = input,
+            feedback = result,
+        )
     }
 
     private fun showPages(title: String, pages: List<Page>) {
@@ -549,7 +681,10 @@ class BrowserActivity : Activity() {
     }
 
     override fun onPause() {
-        if (tabs.isNotEmpty()) data.storeTabs(tab.page, tabs.mapNotNull { it.page })
+        if (tabs.isNotEmpty()) {
+            val pages = tabs.filterNot { it.privateMode }.mapNotNull { it.page }
+            data.storeTabs(tab.takeUnless { it.privateMode }?.page, pages)
+        }
         pointer.reset()
         super.onPause()
     }
@@ -581,27 +716,33 @@ class BrowserActivity : Activity() {
         isFocusable = true
         background = StateListDrawable().apply {
             addState(intArrayOf(-android.R.attr.state_enabled), rounded(CANVAS))
-            addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS))
+            addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS, divider = true))
             addState(intArrayOf(android.R.attr.state_pressed), rounded(FOCUS))
-            addState(intArrayOf(), rounded(PANEL))
+            addState(intArrayOf(), rounded(PANEL, divider = true))
         }
-        setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()), intArrayOf(MUTED, INK)))
+        setTextColor(ColorStateList(
+            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_focused),
+                intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+            intArrayOf(MUTED, CANVAS, CANVAS, INK),
+        ))
         setOnClickListener { click() }
     }
 
-    private fun rounded(color: Int) = GradientDrawable().apply {
+    private fun rounded(color: Int, divider: Boolean = false) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = dp(6).toFloat()
+        cornerRadius = dp(9).toFloat()
+        if (divider) setStroke(dp(1), if (color == FOCUS) INK else STROKE)
     }
 
     private fun showStatus(message: String) = panels.showStatus(message)
 
     private companion object {
         const val MAX_TABS = 8
-        val CANVAS = Color.rgb(18, 18, 18)
-        val RAIL = Color.rgb(27, 27, 27)
-        val PANEL = Color.rgb(34, 34, 34)
-        val FOCUS = Color.rgb(92, 92, 92)
+        val CANVAS = Color.rgb(14, 14, 14)
+        val RAIL = Color.rgb(22, 22, 22)
+        val PANEL = Color.rgb(32, 32, 32)
+        val FOCUS = Color.rgb(239, 239, 239)
+        val STROKE = Color.rgb(53, 53, 53)
         val INK = Color.rgb(245, 245, 245)
         val MUTED = Color.rgb(189, 189, 189)
     }

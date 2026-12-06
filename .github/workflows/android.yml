@@ -142,3 +142,35 @@ jobs:
             notes="기기 검증용 빌드입니다. 정식 서명 키 설정 전에는 빌드 간 덮어쓰기 업데이트가 지원되지 않습니다."
           fi
           gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "$title" --notes "$notes" --latest
+
+  screenshots:
+    needs: apk
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GeckoViewTV-x86_64
+          path: tv-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run TV layout and capture screenshots
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/capture-tv.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GeckoViewTV-screenshots
+          path: screenshots/
+          if-no-files-found: ignore
