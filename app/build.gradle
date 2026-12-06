@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+    id 'org.jetbrains.kotlin.android' version '2.1.21'
+}
+
+android {
+    namespace 'kr.javajoa.geckoviewtv'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'kr.javajoa.geckoviewtv'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'armeabi-v7a', 'arm64-v8a', 'x86_64'
+            universalApk false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/browserAssets'))
+}
+
+def extension = tasks.register('prepareDefaultExtension', Exec) {
+    workingDir rootProject.projectDir
+    inputs.file rootProject.file('scripts/prepare-extension.sh')
+    outputs.dir layout.buildDirectory.dir('generated/browserAssets')
+    commandLine 'bash', 'scripts/prepare-extension.sh', layout.buildDirectory.dir('generated/browserAssets').get().asFile
+}
+tasks.named('preBuild') { dependsOn extension }
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.15.0'
+    implementation 'org.mozilla.geckoview:geckoview:157.0.20261005135250'
+}
