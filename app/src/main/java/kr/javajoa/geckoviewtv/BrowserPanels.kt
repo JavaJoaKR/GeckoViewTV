@@ -129,7 +129,10 @@ internal class BrowserPanels(
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         status.bringToFront()
         overlay = layer
-        (if (focusClose) close else focusables.getOrNull(focusIndex))?.requestFocus()
+        (if (focusClose) close else focusables.getOrNull(focusIndex))?.apply {
+            isFocusableInTouchMode = true
+            requestFocus()
+        }
         input?.post {
             if (editor === input) keyboard()?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
         }

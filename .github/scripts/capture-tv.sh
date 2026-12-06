@@ -104,4 +104,12 @@ wait_for_ui '탭 · 1'
 tap_label '탭 · 1'
 wait_for_ui '열린 탭'
 wait_for_ui '탭 관리'
+adb shell cat /sdcard/browser-test.xml | python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+assert any(
+    node.get("text", "").startswith("현재 탭 ·") and node.get("focused") == "true"
+    for node in ET.parse(sys.stdin).iter("node")
+), "The selected tab did not receive focus"
+'
 capture tabs

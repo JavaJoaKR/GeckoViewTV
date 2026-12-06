@@ -79,7 +79,7 @@ class BrowserActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
+        hideSystemBars()
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         data = BrowserData(this)
         setup()
@@ -647,10 +647,12 @@ class BrowserActivity : Activity() {
         if (orientationStateFromPage == tab.fullscreen) return
         orientationStateFromPage = tab.fullscreen
         if (tab.fullscreen) controlsVisible = false
-        window.decorView.systemUiVisibility = if (tab.fullscreen) (
-            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        ) else View.SYSTEM_UI_FLAG_FULLSCREEN
         render()
+    }
+
+    private fun hideSystemBars() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
     }
 
     private fun keyboardVisible() =
@@ -716,7 +718,8 @@ class BrowserActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus && ::pointer.isInitialized) pointer.reset()
+        if (hasFocus) hideSystemBars()
+        else if (::pointer.isInitialized) pointer.reset()
     }
 
     override fun onResume() {
