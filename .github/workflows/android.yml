@@ -21,7 +21,10 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-37 build-tools;35.0.0
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install Android API 37
+        run: sdkmanager --channel=3 "platforms;android-37.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.9.2'
