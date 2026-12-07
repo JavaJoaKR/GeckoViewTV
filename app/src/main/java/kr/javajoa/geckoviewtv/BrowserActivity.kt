@@ -19,6 +19,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -83,8 +84,8 @@ class BrowserActivity : Activity() {
     private lateinit var masthead: TextView
     private lateinit var homeSearch: Button
     private lateinit var address: Button
-    private lateinit var back: Button
-    private lateinit var forward: Button
+    private lateinit var back: ImageButton
+    private lateinit var forward: ImageButton
     private lateinit var resume: Button
     private lateinit var tabsButton: Button
     private lateinit var favorite: Button
@@ -142,11 +143,7 @@ class BrowserActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         tabStrip.addView(tabChips)
-        val newTab = button("+") { addTab(privateMode = tab.privateMode) }.apply {
-            contentDescription = "새 탭"
-            textSize = 22f
-            setPadding(0, 0, 0, 0)
-        }
+        val newTab = iconButton(R.drawable.toolbar_add, "새 탭 추가") { addTab(privateMode = tab.privateMode) }
         tabStrip.addView(newTab, LinearLayout.LayoutParams(dp(44), dp(43)).apply { marginStart = dp(5) })
         tabStrip.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         tabsButton = button("탭", ::tabMenu)
@@ -188,22 +185,23 @@ class BrowserActivity : Activity() {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setBackgroundColor(RAIL)
         }
-        fun navButton(title: String, width: Int, callback: () -> Unit) = button(title, callback).also {
+        fun <T : View> addToolbarButton(control: T, width: Int): T {
             val params = LinearLayout.LayoutParams(dp(width), dp(45)).apply { marginEnd = dp(5) }
-            pageToolbar.addView(it, params)
+            pageToolbar.addView(control, params)
+            return control
         }
-        back = navButton("←", 46) { tab.session?.goBack() }.apply { contentDescription = "뒤로" }
-        forward = navButton("→", 46) { tab.session?.goForward() }.apply { contentDescription = "앞으로" }
-        navButton("홈", 47, ::openHome)
+        back = addToolbarButton(iconButton(R.drawable.toolbar_back, "뒤로") { tab.session?.goBack() }, 46)
+        forward = addToolbarButton(iconButton(R.drawable.toolbar_forward, "앞으로") { tab.session?.goForward() }, 46)
+        addToolbarButton(iconButton(R.drawable.toolbar_home, "홈", ::openHome), 47)
         address = button("주소 또는 검색어", ::editAddress).apply { styleAddress(home = false) }
         pageToolbar.addView(address, LinearLayout.LayoutParams(0, dp(47), 1f).apply { marginEnd = dp(6) })
-        favorite = navButton("즐겨찾기", 79) {
+        favorite = addToolbarButton(button("즐겨찾기") {
             tab.page?.let {
                 data.toggle(it)
                 refreshChrome()
             }
-        }
-        resume = navButton("페이지", 75, ::showPage)
+        }, 79)
+        resume = addToolbarButton(button("페이지", ::showPage), 75)
         chrome.addView(pageToolbar)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -1010,19 +1008,34 @@ class BrowserActivity : Activity() {
         minimumHeight = 0
         minHeight = 0
         isFocusable = true
-        background = StateListDrawable().apply {
-            addState(intArrayOf(-android.R.attr.state_enabled), rounded(CANVAS))
-            addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS, divider = true))
-            addState(intArrayOf(android.R.attr.state_pressed), rounded(FOCUS))
-            addState(intArrayOf(), rounded(PANEL, divider = true))
-        }
-        setTextColor(ColorStateList(
-            arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_focused),
-                intArrayOf(android.R.attr.state_pressed), intArrayOf()),
-            intArrayOf(MUTED, CANVAS, CANVAS, INK),
-        ))
+        background = controlBackground()
+        setTextColor(controlColors())
         setOnClickListener { click() }
     }
+
+    private fun iconButton(icon: Int, label: String, click: () -> Unit) = ImageButton(this).apply {
+        setImageResource(icon)
+        contentDescription = label
+        scaleType = ImageView.ScaleType.CENTER
+        setPadding(0, 0, 0, 0)
+        isFocusable = true
+        background = controlBackground()
+        imageTintList = controlColors()
+        setOnClickListener { click() }
+    }
+
+    private fun controlBackground() = StateListDrawable().apply {
+        addState(intArrayOf(-android.R.attr.state_enabled), rounded(CANVAS))
+        addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS, divider = true))
+        addState(intArrayOf(android.R.attr.state_pressed), rounded(FOCUS))
+        addState(intArrayOf(), rounded(PANEL, divider = true))
+    }
+
+    private fun controlColors() = ColorStateList(
+        arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_focused),
+            intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+        intArrayOf(MUTED, CANVAS, CANVAS, INK),
+    )
 
     private fun rounded(color: Int, divider: Boolean = false, radius: Int = 9) = GradientDrawable().apply {
         setColor(color)

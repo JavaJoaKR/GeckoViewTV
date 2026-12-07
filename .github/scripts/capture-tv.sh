@@ -25,7 +25,7 @@ tap_label() {
 import re, sys
 import xml.etree.ElementTree as ET
 for node in ET.parse(sys.stdin).iter("node"):
-    if node.get("text") == sys.argv[1] and node.get("enabled") == "true":
+    if sys.argv[1] in (node.get("text"), node.get("content-desc")) and node.get("enabled") == "true":
         left, top, right, bottom = map(int, re.findall(r"[0-9]+", node.attrib["bounds"]))
         print((left + right) // 2, (top + bottom) // 2)
         break
@@ -42,6 +42,7 @@ capture() {
 }
 
 wait_for_ui "GeckoViewTV"
+wait_for_ui "새 탭 추가"
 wait_for_ui "바로가기"
 wait_for_ui "YouTube"
 capture home
@@ -110,6 +111,8 @@ done
 grep -E '/position[?]y=[1-9]' "$fixture/server.log"
 adb shell input keyevent KEYCODE_BACK
 wait_for_ui "탭 · 1"
+wait_for_ui "뒤로"
+wait_for_ui "앞으로"
 capture chrome
 adb shell input keyevent KEYCODE_MENU
 wait_for_ui '브라우저 메뉴'
