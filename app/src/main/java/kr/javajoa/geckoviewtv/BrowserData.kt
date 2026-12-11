@@ -80,22 +80,35 @@ internal class BrowserData(context: Context) {
         prefs.edit().putString("closed", json(recentlyClosed)).apply()
     }
 
-    fun quickLinks(): List<Page> = (favorites + history).distinctBy { it.url }.take(4)
-
     fun clearHistory() {
         history = emptyList()
         recentlyClosed = emptyList()
         prefs.edit().remove("history").remove("closed").apply()
     }
 
+    var pointerMode: Boolean
+        get() = prefs.getBoolean("pointerMode", true)
+        set(value) { prefs.edit().putBoolean("pointerMode", value).apply() }
+
+    var tvSafeArea: Boolean
+        get() = prefs.getBoolean("tvSafeArea", false)
+        set(value) { prefs.edit().putBoolean("tvSafeArea", value).apply() }
+
     var blockingEnabled: Boolean
         get() = prefs.getBoolean("blocking", true)
         set(value) { prefs.edit().putBoolean("blocking", value).apply() }
 
+    var textScale: Int
+        get() = prefs.getInt("textScale", 100)
+        set(value) { prefs.edit().putInt("textScale", value).apply() }
+
     fun restoreTabs(): List<Page> = read("tabs", 8)
 
+    fun restoredTabIndex(lastIndex: Int): Int =
+        prefs.getInt("activeTab", 0).coerceIn(0, lastIndex)
+
     fun storeTabs(active: Page?, tabs: List<Page>) {
-        val pages = listOfNotNull(active) + tabs.filterNot { it === active }
-        prefs.edit().putString("tabs", json(pages)).apply()
+        val index = tabs.indexOfFirst { it === active }.coerceAtLeast(0)
+        prefs.edit().putString("tabs", json(tabs)).putInt("activeTab", index).apply()
     }
 }

@@ -13,8 +13,25 @@ wait_for_ui() {
   for attempt in {1..8}; do
     hierarchy=$(adb shell uiautomator dump /sdcard/browser-test.xml >/dev/null && adb shell cat /sdcard/browser-test.xml)
     if [[ "$hierarchy" == *"$label"* ]]; then return; fi
+    # A fresh emulator can show Android's one-time immersive mode tutorial.
+    if [[ "$hierarchy" == *'text="Viewing full screen"'* && "$hierarchy" == *'text="GOT IT"'* ]]; then
+      tap_label 'GOT IT' android
+    fi
   done
   printf 'Expected UI: %s\n' "$label" >&2
+  adb exec-out screencap -p > screenshots/failure.png || true
+  adb shell cat /sdcard/browser-test.xml > screenshots/failure.xml || true
+  adb logcat -b crash -d | tee screenshots/crash-log.txt
+  adb shell dumpsys activity activities | awk '/mResumedActivity|topResumedActivity/' || true
+  python3 - <<'UI'
+import xml.etree.ElementTree as ET
+try:
+    for node in ET.parse("screenshots/failure.xml").iter("node"):
+        if node.get("text") or node.get("content-desc"):
+            print(node.get("package"), node.get("text"), node.get("content-desc"), node.get("bounds"))
+except (OSError, ET.ParseError):
+    pass
+UI
   return 1
 }
 
@@ -25,13 +42,17 @@ tap_label() {
 import re, sys
 import xml.etree.ElementTree as ET
 for node in ET.parse(sys.stdin).iter("node"):
-    if sys.argv[1] in (node.get("text"), node.get("content-desc")) and node.get("enabled") == "true":
+    if len(sys.argv) > 2 and node.get("package") != sys.argv[2]:
+        continue
+    if node.get("clickable") != "true" or node.get("enabled") != "true":
+        continue
+    if sys.argv[1] in (node.get("text"), node.get("content-desc")):
         left, top, right, bottom = map(int, re.findall(r"[0-9]+", node.attrib["bounds"]))
         print((left + right) // 2, (top + bottom) // 2)
         break
 else:
     raise SystemExit("No enabled control: " + sys.argv[1])
-' "$1")
+' "$@")
   read -r x y <<< "$point"
   adb shell input tap "$x" "$y"
 }
@@ -116,7 +137,17 @@ wait_for_ui "앞으로"
 capture chrome
 adb shell input keyevent KEYCODE_MENU
 wait_for_ui '브라우저 메뉴'
+wait_for_ui '페이지 도구'
 capture menu
+adb shell input keyevent KEYCODE_BACK
+tap_label '사이트 정보'
+wait_for_ui '보안 연결이 아니에요'
+adb shell input keyevent KEYCODE_BACK
+adb shell input keyevent KEYCODE_MENU
+wait_for_ui '설정'
+tap_label '설정'
+wait_for_ui 'TV 화면 여백 꺼짐'
+capture settings
 adb logcat -d -s ContentBlocker:W GeckoConsole:W > screenshots/browser-log.txt
 wait_for_ui 'uBO Lite 켜짐'
 adb shell input keyevent KEYCODE_BACK
@@ -134,8 +165,8 @@ assert any(
 '
 capture tabs
 adb shell input keyevent KEYCODE_BACK
-tap_label '즐겨찾기'
-wait_for_ui '저장됨'
+tap_label '즐겨찾기 추가'
+wait_for_ui '즐겨찾기 삭제'
 tap_label '홈'
 wait_for_ui '열린 탭 이어보기'
 wait_for_ui '즐겨찾기'
@@ -158,7 +189,6 @@ tap_label '열기'
 wait_for_ui '파일 다운로드'
 tap_label '저장'
 wait_for_ui '다운로드 완료'
-adb shell input keyevent KEYCODE_BACK
 adb shell input keyevent KEYCODE_MENU
 wait_for_ui '브라우저 메뉴'
 tap_label '다운로드'

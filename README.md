@@ -4,13 +4,13 @@ Android TV 리모컨으로 웹을 탐색하는 GeckoView 브라우저입니다.
 
 ## 사용법
 
-- 홈에서 **주소 또는 검색어**를 선택하세요. 홈에서 열린 일반 탭으로 돌아가거나 즐겨찾기와 최근 방문 페이지를 열 수 있습니다.
-- 웹페이지에서는 방향키로 커서를 움직이고 확인 버튼으로 누릅니다. 가운데가 빈 파스텔 커서는 방향키로 정밀하게 움직이며, 화면 가장자리에서는 그 방향으로 스크롤합니다. 채널 ▲/▼ 버튼으로도 위아래로 스크롤할 수 있습니다.
-- 뒤로 버튼으로 주소창과 도구 모음을 엽니다. **페이지**를 선택하거나 도구 모음에서 아래로 이동하면 본문으로 돌아갑니다.
-- **탭**에서 최대 8개 탭을 관리하고, 비공개 탭을 열거나 최근 닫은 탭을 다시 열 수 있습니다. **메뉴**에는 페이지에서 찾기, 데스크톱 사이트 모드, 방문 기록과 콘텐츠 차단이 있습니다.
-- **메뉴 → 다운로드**에서 웹에서 저장한 파일을 열거나 삭제할 수 있습니다. APK는 목록에서 **설치 요청**을 선택한 뒤 Android 설치 화면에서 확인합니다.
-- 키보드에서는 Ctrl+L로 주소 입력, Ctrl+T로 새 탭, Ctrl+Shift+T로 최근 닫은 탭 복원, Ctrl+W로 닫기, Ctrl+F로 페이지에서 찾기를 열 수 있습니다.
-- uBlock Origin Lite는 기본 활성화되며 초기화에 실패하면 메뉴에서 다시 시도할 수 있습니다.
+- 상단 탭 표시줄에서 새 탭을 열거나 현재 탭을 닫을 수 있습니다. 주소창에는 입력 내용과 맞는 열린 탭, 즐겨찾기, 최근 방문 페이지가 표시됩니다.
+- 도구 모음에서 아래로 누르면 웹페이지로 이동합니다. 웹페이지에서는 방향키로 커서를 움직이고 확인으로 누릅니다. 화면 가장자리와 채널 ▲/▼ 버튼으로 스크롤할 수 있습니다. 뒤로 버튼을 누르면 도구 모음으로 돌아옵니다.
+- 방향키를 처리하는 웹사이트에서는 **메뉴 → 페이지 도구 → 웹 키 입력으로 전환**을 사용하세요. **메뉴 → 페이지 도구 → 전체 화면**으로 도구 모음을 숨길 수 있습니다.
+- **설정 → 화면 및 리모컨**에서 웹페이지 글자를 키우거나 화면 가장자리가 잘리는 TV에 여백을 추가할 수 있습니다. 페이지별로 데스크톱 화면과 모바일 화면을 전환할 수 있습니다.
+- **탭**에서 최대 8개 탭을 관리하고, 비공개 탭을 열거나 최근에 닫은 탭을 다시 열 수 있습니다. **메뉴**에서 사이트 정보, 페이지에서 찾기, 즐겨찾기, 방문 기록과 다운로드를 열 수 있습니다.
+- 저장한 APK는 **다운로드 → 설치 요청**을 선택하고 Android 설치 화면에서 승인하세요. uBlock Origin Lite는 기본으로 켜져 있으며 **설정 → 개인정보**에서 관리할 수 있습니다.
+- 키보드에서는 Ctrl+L로 주소 입력, Ctrl+T로 새 탭, Ctrl+Shift+T로 닫은 탭 복원, Ctrl+Tab으로 탭 전환, Ctrl+W로 닫기, Ctrl+F로 페이지에서 찾기, F5로 새로고침, F6으로 도구 모음 전환, F11로 전체 화면을 실행할 수 있습니다.
 
 ## APK 다운로드
 
@@ -36,9 +36,9 @@ JDK 21, Gradle 9.9.2, Android SDK 37.1, Bash, curl, Python 3을 사용합니다.
 gradle --build-cache :app:assembleDebug :app:lintDebug
 ```
 
-앱은 Android 네이티브 UI와 GeckoView를 사용합니다. GeckoView 엔진은 ABI당 하나만 패키징합니다. 기본 APK는 다운로드 크기를 줄이기 위해 네이티브 라이브러리를 압축합니다. 설치 시에는 Android가 라이브러리를 풀 공간이 추가로 필요합니다. APK에서 라이브러리를 직접 읽는 빌드는 Gradle에 `-PdirectNativeLibraries`를 지정해 만들 수 있습니다. 열지 않은 복원 탭에는 GeckoSession을 만들지 않습니다. 대기 중인 탭은 비활성화합니다.
+앱은 Android 네이티브 UI와 GeckoView를 사용합니다. GeckoView 엔진은 ABI당 하나만 패키징합니다. 기본 APK는 다운로드 크기를 줄이기 위해 네이티브 라이브러리를 압축합니다. 설치 시에는 Android가 라이브러리를 풀 공간이 추가로 필요합니다. APK에서 라이브러리를 직접 읽는 빌드는 Gradle에 `-PdirectNativeLibraries`를 지정해 만들 수 있습니다. 빈 시작 화면에서 Gecko 런타임 초기화는 첫 웹페이지를 열 때 시작합니다. 열지 않은 복원 탭에는 GeckoSession을 만들지 않습니다. 대기 중인 탭은 비활성화하고, Android가 메모리 부족을 알리면 상태가 저장된 일반 탭의 세션을 종료한 뒤 해당 탭을 선택할 때 복원합니다. 커서 애니메이션은 입력을 멈춘 뒤 잠시 재생됩니다.
 
-[TV Bro](https://github.com/truefedex/tv-bro)의 방향키 커서와 화면 가장자리 스크롤, [AxTVBrowser](https://github.com/polite0803/AxTVBrowser)의 활성 탭 수명 주기, [Luna Browser](https://github.com/newhalo/luna-browser)의 본문과 도구 모음 분리를 참고했습니다. 앱의 UI와 리모컨 처리는 이 저장소에서 새로 구현했습니다. 주소 검색과 홈 구성은 Firefox의 사용 흐름을 참고했습니다.
+[TV Bro](https://github.com/truefedex/tv-bro)의 방향키 커서와 화면 가장자리 스크롤, [AxTVBrowser](https://github.com/polite0803/AxTVBrowser)의 활성 탭 수명 주기, [Luna Browser](https://github.com/newhalo/luna-browser)의 본문과 도구 모음 분리를 참고했습니다. 앱의 UI와 리모컨 처리는 이 저장소에서 새로 구현했습니다. 주소 추천과 탭 관리는 [Firefox](https://support.mozilla.org/en-US/kb/address-bar-autocomplete-firefox)와 [Chrome](https://support.google.com/chrome/answer/2391819)의 사용 흐름을 참고했습니다. 리모컨 입력 모드 전환과 탐색 도구 배치는 [Rhenium](https://github.com/smolcars/rhenium)과 [Saruki](https://github.com/SarukiBrowser/saruki)를 참고했습니다.
 
 무채색 화면의 정보 구조와 검증에는 [Design Engineering](https://github.com/ByeonDoHyeon06/design-engineering), [Impeccable](https://github.com/pbakaus/impeccable)의 Android·대비·모션·레이아웃 가이드, [Frontend Design](https://github.com/anthropics/skills/tree/main/skills/frontend-design), [Web Design Guidelines](https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines)를 참고했습니다.
 
