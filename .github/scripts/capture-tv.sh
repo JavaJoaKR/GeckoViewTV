@@ -108,6 +108,7 @@ trap 'kill "$server" 2>/dev/null || true; rm -rf "$fixture"' EXIT
 adb reverse tcp:8876 tcp:8876
 adb shell input keyevent KEYCODE_DPAD_CENTER
 wait_for_ui "android.widget.EditText"
+capture address
 adb shell input text 'http://127.0.0.1:8876/'
 wait_for_ui '127.0.0.1:8876'
 tap_label '열기'
@@ -139,7 +140,13 @@ adb shell input keyevent KEYCODE_MENU
 wait_for_ui '브라우저 메뉴'
 wait_for_ui '페이지 도구'
 capture menu
-adb shell input keyevent KEYCODE_BACK
+tap_label '페이지에서 찾기'
+wait_for_ui '찾을 단어'
+adb shell input text Sound
+tap_label '다음 일치'
+wait_for_ui ' / '
+capture find
+tap_label '닫기'
 tap_label '사이트 정보'
 wait_for_ui '보안 연결이 아니에요'
 adb shell input keyevent KEYCODE_BACK
@@ -194,3 +201,15 @@ wait_for_ui '브라우저 메뉴'
 tap_label '다운로드'
 wait_for_ui 'listening-notes.txt'
 capture downloads
+
+adb shell input keyevent KEYCODE_BACK
+adb shell wm size 854x480
+wait_for_ui '브라우저 메뉴'
+adb shell cat /sdcard/browser-test.xml | python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+nodes = list(ET.parse(sys.stdin).iter("node"))
+assert any(node.get("content-desc", "").startswith("탭 ·") for node in nodes), "Missing tab switcher"
+assert any(node.get("content-desc") == "새 탭 추가" for node in nodes), "Landscape layout lost the tab strip"
+'
+capture landscape-854dp
