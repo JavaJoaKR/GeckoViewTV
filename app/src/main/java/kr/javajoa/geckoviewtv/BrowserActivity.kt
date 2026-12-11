@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.text.InputType
@@ -84,17 +85,16 @@ class BrowserActivity : Activity() {
     private lateinit var tabStrip: LinearLayout
     private lateinit var tabChips: LinearLayout
     private val tabButtons = mutableListOf<Button>()
+    private val tabCells = mutableListOf<FrameLayout>()
     private lateinit var stripClose: ImageButton
     private lateinit var homeHeader: LinearLayout
     private lateinit var pageToolbar: LinearLayout
-    private lateinit var menuButton: ImageButton
     private lateinit var masthead: TextView
     private lateinit var homeSearch: Button
     private lateinit var address: Button
     private lateinit var back: ImageButton
     private lateinit var forward: ImageButton
     private lateinit var reload: ImageButton
-    private lateinit var homeButton: ImageButton
     private lateinit var siteInfo: ImageButton
     private lateinit var tabsButton: Button
     private lateinit var favorite: ImageButton
@@ -146,7 +146,7 @@ class BrowserActivity : Activity() {
         }
         tabStrip = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(3), dp(8), dp(3))
+            setPadding(dp(8), dp(5), dp(8), 0)
             setBackgroundColor(TAB_RAIL)
         }
         tabChips = LinearLayout(this).apply {
@@ -156,7 +156,6 @@ class BrowserActivity : Activity() {
         tabStrip.addView(tabChips, LinearLayout.LayoutParams(-2, -2))
         stripClose = iconButton(R.drawable.toolbar_close, "현재 탭 닫기", ::closeCurrent)
         val newTab = iconButton(R.drawable.toolbar_add, "새 탭 추가") { addTab(privateMode = tab.privateMode) }
-        tabStrip.addView(stripClose, LinearLayout.LayoutParams(dp(36), dp(38)))
         tabStrip.addView(newTab, LinearLayout.LayoutParams(dp(36), dp(38)))
         tabStrip.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         tabsButton = button("", ::tabMenu).apply {
@@ -193,7 +192,7 @@ class BrowserActivity : Activity() {
         homeHeader = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(14), dp(26), dp(14), dp(8))
+            setPadding(dp(14), dp(36), dp(14), dp(12))
             addView(wordmark, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
             addView(homeSearch, LinearLayout.LayoutParams(-1, dp(43)))
         }
@@ -210,7 +209,7 @@ class BrowserActivity : Activity() {
         back = navButton(R.drawable.toolbar_back, "뒤로") { tab.session?.goBack() }
         forward = navButton(R.drawable.toolbar_forward, "앞으로") { tab.session?.goForward() }
         reload = navButton(R.drawable.toolbar_reload, "새로고침", ::reloadOrStop)
-        homeButton = navButton(R.drawable.toolbar_home, "홈", ::openHome)
+        navButton(R.drawable.toolbar_home, "홈", ::openHome)
         siteInfo = navButton(R.drawable.toolbar_site, "사이트 정보", ::showSiteInfo)
         address = button("주소 또는 검색어", ::editAddress).apply { styleAddress(home = false) }
         pageToolbar.addView(address, LinearLayout.LayoutParams(0, dp(36), 1f).apply {
@@ -218,7 +217,7 @@ class BrowserActivity : Activity() {
             marginEnd = dp(3)
         })
         favorite = navButton(R.drawable.toolbar_star, "즐겨찾기 추가", ::toggleFavorite)
-        menuButton = navButton(R.drawable.toolbar_menu, "브라우저 메뉴", ::menu)
+        navButton(R.drawable.toolbar_menu, "브라우저 메뉴", ::menu)
         chrome.addView(pageToolbar)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -259,8 +258,10 @@ class BrowserActivity : Activity() {
         val isHome = tab.page == null
         homeHeader.visibility = if (isHome) View.VISIBLE else View.GONE
         masthead.text = if (tab.privateMode) "비공개 탭" else "GeckoViewTV"
-        chrome.setBackgroundColor(if (tab.privateMode) PRIVATE_RAIL else RAIL)
-        tabStrip.setBackgroundColor(if (tab.privateMode) PRIVATE_RAIL else TAB_RAIL)
+        val toolbarColor = if (tab.privateMode) PRIVATE_RAIL else RAIL
+        chrome.setBackgroundColor(toolbarColor)
+        pageToolbar.setBackgroundColor(toolbarColor)
+        tabStrip.setBackgroundColor(TAB_RAIL)
         applySafeArea()
         chrome.visibility = if (isHome || controlsVisible && !tab.fullscreen) View.VISIBLE else View.GONE
         home.visibility = if (isHome) View.VISIBLE else View.GONE
@@ -281,9 +282,13 @@ class BrowserActivity : Activity() {
 
     private fun layoutHome() {
         val width = root.width - browser.paddingLeft - browser.paddingRight
-        val inset = maxOf(dp(14), (width - dp(680)) / 2)
-        if (homeRows.paddingLeft != inset) homeRows.setPadding(inset, dp(8), inset, dp(18))
-        val searchWidth = (width - dp(28)).coerceIn(dp(150), dp(520))
+        val inset = maxOf(dp(14), (width - dp(560)) / 2)
+        if (homeRows.paddingLeft != inset) homeRows.setPadding(inset, dp(10), inset, dp(22))
+        val mastheadTop = (root.height / 10).coerceIn(dp(32), dp(92))
+        if (homeHeader.paddingTop != mastheadTop) {
+            homeHeader.setPadding(dp(14), mastheadTop, dp(14), dp(12))
+        }
+        val searchWidth = (width - dp(28)).coerceIn(dp(150), dp(560))
         val params = homeSearch.layoutParams as LinearLayout.LayoutParams
         if (params.width != searchWidth) {
             params.width = searchWidth
@@ -296,24 +301,14 @@ class BrowserActivity : Activity() {
         marginEnd = dp(3)
     }
 
-    private fun compactToolbar(narrow: Boolean) {
-        val parent = if (narrow) pageToolbar else tabStrip
-        if (tabsButton.parent !== parent) {
-            (tabsButton.parent as ViewGroup).removeView(tabsButton)
-            val index = if (narrow) pageToolbar.indexOfChild(menuButton) else parent.childCount
-            parent.addView(tabsButton, index, tabCounterLayout())
-        }
-        tabStrip.visibility = if (narrow) View.GONE else View.VISIBLE
-    }
-
     private fun drawTabs() {
         if (tabStrip.visibility != View.VISIBLE) return
         val available = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val tabSpace = available - dp(130) - browser.paddingLeft - browser.paddingRight
+        val tabSpace = available - dp(96) - browser.paddingLeft - browser.paddingRight
         val capacity = (tabSpace / dp(110)).coerceIn(1, MAX_TABS)
         val start = (active - capacity / 2).coerceIn(0, (tabs.size - capacity).coerceAtLeast(0))
         val shown = minOf(capacity, tabs.size)
-        val chipWidth = (tabSpace / shown - dp(4)).coerceIn(dp(62), dp(156))
+        val chipWidth = (tabSpace / shown - dp(4)).coerceIn(dp(76), dp(176))
         while (tabButtons.size < shown) {
             val chip = button("") {}.apply {
                 setOnClickListener {
@@ -324,26 +319,51 @@ class BrowserActivity : Activity() {
                 }
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 textSize = 14f
-                setPadding(dp(8), 0, dp(6), 0)
+                setPadding(dp(9), 0, dp(5), 0)
+                val glyph = getDrawable(R.drawable.home_globe)?.mutate()
+                glyph?.setBounds(0, 0, dp(14), dp(14))
+                setCompoundDrawablesRelative(glyph, null, null, null)
+                compoundDrawablePadding = dp(7)
+                compoundDrawableTintList = addressColors()
                 background = StateListDrawable().apply {
                     addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS, radius = 7))
-                    addState(intArrayOf(android.R.attr.state_selected), rounded(TAB_ACTIVE, divider = true, radius = 7))
-                    addState(intArrayOf(), rounded(TAB_RAIL, radius = 7))
+                    addState(intArrayOf(android.R.attr.state_pressed), rounded(FOCUS, radius = 7))
+                    addState(intArrayOf(), rounded(Color.TRANSPARENT, radius = 7))
                 }
             }
+            val cell = FrameLayout(this).apply { addView(chip, full()) }
             tabButtons.add(chip)
-            tabChips.addView(chip, LinearLayout.LayoutParams(chipWidth, dp(34)).apply { marginEnd = dp(3) })
+            tabCells.add(cell)
+            tabChips.addView(cell, LinearLayout.LayoutParams(chipWidth, dp(38)).apply { marginEnd = dp(2) })
         }
         tabButtons.forEachIndexed { offset, chip ->
             val index = start + offset
             val item = tabs.getOrNull(index)?.takeIf { offset < shown }
-            chip.visibility = if (item == null) View.GONE else View.VISIBLE
+            val cell = tabCells[offset]
+            cell.visibility = if (item == null) View.GONE else View.VISIBLE
             if (item != null) {
                 val title = item.page?.title ?: if (item.privateMode) "비공개 탭" else "새 탭"
-                if (chip.layoutParams.width != chipWidth) {
-                    chip.layoutParams = chip.layoutParams.apply { width = chipWidth }
+                if (cell.layoutParams.width != chipWidth) {
+                    cell.layoutParams = cell.layoutParams.apply { width = chipWidth }
                 }
                 val selected = index == active
+                val chipParams = chip.layoutParams as FrameLayout.LayoutParams
+                val closeWidth = if (selected) dp(32) else 0
+                if (chipParams.marginEnd != closeWidth) {
+                    chipParams.marginEnd = closeWidth
+                    chip.layoutParams = chipParams
+                }
+                val raised = if (selected) {
+                    if (tab.privateMode) PRIVATE_RAIL else RAIL
+                } else Color.TRANSPARENT
+                if (cell.tag != raised) {
+                    cell.tag = raised
+                    cell.background = tabSurface(raised)
+                }
+                if (selected && stripClose.parent !== cell) {
+                    (stripClose.parent as? FrameLayout)?.removeView(stripClose)
+                    cell.addView(stripClose, FrameLayout.LayoutParams(dp(32), dp(34), Gravity.END or Gravity.CENTER_VERTICAL))
+                }
                 val description = listOfNotNull(
                     "현재 탭".takeIf { selected }, "비공개".takeIf { item.privateMode && item.page != null }, title,
                 ).joinToString(" · ")
@@ -386,13 +406,9 @@ class BrowserActivity : Activity() {
         reload.isEnabled = tab.page != null
         updateIcon(reload, if (tab.loading) R.drawable.toolbar_close else R.drawable.toolbar_reload,
             if (tab.loading) "로딩 중지" else "새로고침")
-        val narrow = root.width - browser.paddingLeft - browser.paddingRight in 1 until dp(520)
-        compactToolbar(narrow)
-        forward.visibility = if (narrow) View.GONE else View.VISIBLE
-        homeButton.visibility = if (narrow) View.GONE else View.VISIBLE
-        siteInfo.visibility = if (tab.page != null && !narrow) View.VISIBLE else View.GONE
+        siteInfo.visibility = if (tab.page != null) View.VISIBLE else View.GONE
         updateIcon(siteInfo, if (tab.secure == true) R.drawable.toolbar_lock else R.drawable.toolbar_site, "사이트 정보")
-        favorite.visibility = if (tab.page != null && !tab.privateMode && !narrow) View.VISIBLE else View.GONE
+        favorite.visibility = if (tab.page != null && !tab.privateMode) View.VISIBLE else View.GONE
         val saved = data.favorites.any { it.url == tab.page?.url }
         updateIcon(favorite, if (saved) R.drawable.toolbar_star_filled else R.drawable.toolbar_star,
             if (saved) "즐겨찾기 삭제" else "즐겨찾기 추가")
@@ -415,11 +431,7 @@ class BrowserActivity : Activity() {
     private fun populateHome() {
         val privateMode = tab.privateMode
         val width = root.width - browser.paddingLeft - browser.paddingRight
-        val columns = when {
-            width >= dp(760) -> 4
-            width >= dp(440) -> 3
-            else -> 2
-        }
+        val columns = (width / dp(110)).coerceIn(2, 4)
         val openTabs = if (privateMode) emptyList() else tabs.withIndex()
             .filter { (index, item) -> index != active && !item.privateMode && item.page != null }
             .sortedByDescending { it.value.activatedAt }
@@ -486,7 +498,7 @@ class BrowserActivity : Activity() {
                 setBaselineAligned(false)
             }
             for (column in 0 until columns) {
-                val params = LinearLayout.LayoutParams(0, dp(59), 1f).apply {
+                val params = LinearLayout.LayoutParams(0, dp(66), 1f).apply {
                     if (column > 0) marginStart = dp(5)
                 }
                 row.addView(items.getOrNull(column) ?: View(this), params)
@@ -508,13 +520,22 @@ class BrowserActivity : Activity() {
     }
 
     private fun siteTile(title: String, icon: Int, onClick: () -> Unit) = homeAction(title, onClick).apply {
-        val glyph = getDrawable(icon)?.mutate()
-        glyph?.setBounds(0, 0, dp(23), dp(23))
-        setCompoundDrawablesRelative(null, glyph, null, null)
-        compoundDrawableTintList = addressColors()
-        compoundDrawablePadding = dp(3)
-        setPadding(dp(5), dp(5), dp(5), dp(5))
-        textSize = 14f
+        val glyph = requireNotNull(getDrawable(icon)).mutate().apply { setTint(INK) }
+        val badge = LayerDrawable(arrayOf(rounded(TILE, divider = true, radius = 11), glyph)).apply {
+            setLayerSize(0, dp(34), dp(34))
+            setLayerSize(1, dp(20), dp(20))
+            setLayerGravity(1, Gravity.CENTER)
+            setBounds(0, 0, dp(34), dp(34))
+        }
+        setCompoundDrawablesRelative(null, badge, null, null)
+        compoundDrawablePadding = dp(4)
+        background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS, radius = 10))
+            addState(intArrayOf(android.R.attr.state_pressed), rounded(FOCUS, radius = 10))
+            addState(intArrayOf(), rounded(Color.TRANSPARENT, radius = 10))
+        }
+        setPadding(dp(5), dp(4), dp(5), dp(4))
+        textSize = 13f
     }
 
     private fun homeAction(title: String, onClick: () -> Unit) = button(title, onClick).apply {
@@ -590,6 +611,7 @@ class BrowserActivity : Activity() {
             suggestions = suggestions,
             closeLabel = "취소",
             placement = BrowserPanels.Placement.ADDRESS,
+            anchor = if (currentFocus === homeSearch) homeSearch else address,
         )
     }
 
@@ -878,25 +900,30 @@ class BrowserActivity : Activity() {
     }
 
     private fun menu() {
-        val actions = buildList<Pair<String, () -> Unit>> {
-            add("새 탭" to { addTab() })
-            add("새 비공개 탭" to { addTab(privateMode = true) })
+        val icons = mutableMapOf<String, Int>()
+        fun action(title: String, icon: Int, callback: () -> Unit): Pair<String, () -> Unit> {
+            icons[title] = icon
+            return title to callback
+        }
+        val actions = buildList {
+            add(action("새 탭", R.drawable.toolbar_add) { addTab() })
+            add(action("새 비공개 탭", R.drawable.menu_private) { addTab(privateMode = true) })
             if (tab.page != null) {
-                add("페이지에서 찾기" to ::findInPage)
-                if (forward.visibility != View.VISIBLE && tab.canForward) {
-                    add("앞으로" to { tab.session?.goForward() })
-                }
-                add("페이지 도구" to ::showPageTools)
+                add(action("페이지에서 찾기", R.drawable.home_search, ::findInPage))
+                add(action("페이지 도구", R.drawable.menu_tools, ::showPageTools))
             }
         }
-        panels.show("브라우저 메뉴", actions = actions, sections = listOf(
-            BrowserPanels.Section("보관함", listOf(
-                "즐겨찾기" to { showPages("즐겨찾기", data.favorites) },
-                "방문 기록" to { showPages("방문 기록", data.history) },
-                "다운로드" to ::showDownloads,
-            )),
-            BrowserPanels.Section("브라우저", listOf("설정" to ::settings, updater.label to updater::click)),
-        ), placement = BrowserPanels.Placement.MENU)
+        val library = BrowserPanels.Section("보관함", listOf(
+            action("즐겨찾기", R.drawable.toolbar_star) { showPages("즐겨찾기", data.favorites) },
+            action("방문 기록", R.drawable.menu_history) { showPages("방문 기록", data.history) },
+            action("다운로드", R.drawable.menu_download, ::showDownloads),
+        ))
+        val browser = BrowserPanels.Section("브라우저", listOf(
+            action("설정", R.drawable.menu_settings, ::settings),
+            action(updater.label, R.drawable.toolbar_reload, updater::click),
+        ))
+        panels.show("브라우저 메뉴", actions = actions, sections = listOf(library, browser),
+            placement = BrowserPanels.Placement.MENU, actionIcons = icons)
     }
 
     private fun showPageTools() {
@@ -1380,17 +1407,24 @@ class BrowserActivity : Activity() {
         if (divider) setStroke(dp(1), if (color == FOCUS) INK else STROKE)
     }
 
+    private fun tabSurface(color: Int) = GradientDrawable().apply {
+        setColor(color)
+        val top = dp(10).toFloat()
+        cornerRadii = floatArrayOf(top, top, top, top, 0f, 0f, 0f, 0f)
+    }
+
     private fun showStatus(message: String) = panels.showStatus(message)
 
     private companion object {
         const val MAX_TABS = 8
         val TEXT_SCALES = listOf(100, 115, 130, 150)
-        val CANVAS = Color.rgb(14, 14, 14)
-        val PRIVATE_RAIL = Color.rgb(33, 33, 33)
-        val TAB_RAIL = Color.rgb(21, 21, 21)
-        val TAB_ACTIVE = Color.rgb(45, 45, 45)
-        val RAIL = Color.rgb(22, 22, 22)
-        val PANEL = Color.rgb(32, 32, 32)
+        val CANVAS = Color.rgb(25, 25, 25)
+        val PRIVATE_RAIL = Color.rgb(53, 53, 53)
+        val TAB_RAIL = Color.rgb(19, 19, 19)
+        val TAB_ACTIVE = Color.rgb(24, 24, 24)
+        val RAIL = Color.rgb(40, 40, 40)
+        val PANEL = Color.rgb(36, 36, 36)
+        val TILE = Color.rgb(43, 43, 43)
         val FOCUS = Color.rgb(239, 239, 239)
         val STROKE = Color.rgb(53, 53, 53)
         val INK = Color.rgb(245, 245, 245)

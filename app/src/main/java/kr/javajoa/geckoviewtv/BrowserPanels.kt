@@ -59,6 +59,8 @@ internal class BrowserPanels(
         focusClose: Boolean = false,
         sections: List<Section> = emptyList(),
         focusIndex: Int = 0,
+        anchor: View? = null,
+        actionIcons: Map<String, Int> = emptyMap(),
         cancelAction: (() -> Unit)? = null,
     ) {
         dismiss()
@@ -138,6 +140,13 @@ internal class BrowserPanels(
                     dismiss(cancelled = false)
                     callback()
                 }
+                actionIcons[text]?.let { icon ->
+                    val glyph = context.getDrawable(icon)?.mutate()
+                    glyph?.setBounds(0, 0, dp(17), dp(17))
+                    row.setCompoundDrawablesRelative(glyph, null, null, null)
+                    row.compoundDrawablePadding = dp(9)
+                    row.compoundDrawableTintList = row.textColors
+                }
                 addRow(rows, row)
                 focusables.add(row)
             }
@@ -168,16 +177,31 @@ internal class BrowserPanels(
             Placement.FIND -> 382
         }
         val side = maxOf(dp(8), browser.paddingLeft)
-        val width = minOf(dp(preferredWidth), (root.width - side * 2).coerceAtLeast(1))
-        val gravity = Gravity.TOP or if (placement == Placement.ADDRESS) Gravity.CENTER_HORIZONTAL else Gravity.END
+        val start = maxOf(dp(8), browser.paddingTop)
+        val anchoredField = anchor?.takeIf { it.isShown && it.width > 0 }
+        val location = anchoredField?.let { field ->
+            IntArray(2).apply {
+                val rootPosition = IntArray(2)
+                field.getLocationInWindow(this)
+                root.getLocationInWindow(rootPosition)
+                this[0] -= rootPosition[0]
+                this[1] -= rootPosition[1]
+            }
+        }
+        val width = minOf(anchoredField?.width ?: dp(preferredWidth), (root.width - side * 2).coerceAtLeast(1))
+        val gravity = Gravity.TOP or when {
+            location != null -> Gravity.LEFT
+            placement == Placement.ADDRESS -> Gravity.CENTER_HORIZONTAL
+            else -> Gravity.END
+        }
         layer.addView(panel, FrameLayout.LayoutParams(width, -2, gravity).apply {
-            val start = maxOf(dp(8), browser.paddingTop)
+            val left = location?.get(0)?.coerceIn(side, maxOf(side, root.width - width - side)) ?: side
             val top = when {
-                placement == Placement.SIDE -> start
-                root.height < dp(340) -> start
+                location != null -> location[1].coerceIn(start, maxOf(start, root.height - dp(160)))
+                placement == Placement.SIDE || root.height < dp(340) -> start
                 else -> maxOf(start, toolbarBottom() + dp(4))
             }
-            setMargins(side, top, side, maxOf(dp(8), browser.paddingBottom))
+            setMargins(left, top, side, maxOf(dp(8), browser.paddingBottom))
         })
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         status.bringToFront()
