@@ -146,7 +146,7 @@ class BrowserActivity : Activity() {
         }
         tabStrip = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(5), dp(8), 0)
+            setPadding(dp(12), dp(5), dp(12), 0)
             setBackgroundColor(TAB_RAIL)
         }
         tabChips = LinearLayout(this).apply {
@@ -199,7 +199,7 @@ class BrowserActivity : Activity() {
 
         pageToolbar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), dp(3), dp(7), dp(3))
+            setPadding(dp(11), dp(3), dp(11), dp(3))
             setBackgroundColor(RAIL)
         }
         fun navButton(icon: Int, title: String, callback: () -> Unit) =
@@ -210,6 +210,7 @@ class BrowserActivity : Activity() {
         forward = navButton(R.drawable.toolbar_forward, "앞으로") { tab.session?.goForward() }
         reload = navButton(R.drawable.toolbar_reload, "새로고침", ::reloadOrStop)
         navButton(R.drawable.toolbar_home, "홈", ::openHome)
+        pageToolbar.addView(View(this), LinearLayout.LayoutParams(dp(7), 1))
         siteInfo = navButton(R.drawable.toolbar_site, "사이트 정보", ::showSiteInfo)
         address = button("주소 또는 검색어", ::editAddress).apply { styleAddress(home = false) }
         pageToolbar.addView(address, LinearLayout.LayoutParams(0, dp(36), 1f).apply {
@@ -217,6 +218,7 @@ class BrowserActivity : Activity() {
             marginEnd = dp(3)
         })
         favorite = navButton(R.drawable.toolbar_star, "즐겨찾기 추가", ::toggleFavorite)
+        pageToolbar.addView(View(this), LinearLayout.LayoutParams(dp(4), 1))
         navButton(R.drawable.toolbar_menu, "브라우저 메뉴", ::menu)
         chrome.addView(pageToolbar)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -284,7 +286,7 @@ class BrowserActivity : Activity() {
         val width = root.width - browser.paddingLeft - browser.paddingRight
         val inset = maxOf(dp(14), (width - dp(560)) / 2)
         if (homeRows.paddingLeft != inset) homeRows.setPadding(inset, dp(10), inset, dp(22))
-        val mastheadTop = (root.height / 10).coerceIn(dp(32), dp(92))
+        val mastheadTop = (root.height / 12).coerceIn(dp(28), dp(72))
         if (homeHeader.paddingTop != mastheadTop) {
             homeHeader.setPadding(dp(14), mastheadTop, dp(14), dp(12))
         }
@@ -304,7 +306,7 @@ class BrowserActivity : Activity() {
     private fun drawTabs() {
         if (tabStrip.visibility != View.VISIBLE) return
         val available = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val tabSpace = available - dp(96) - browser.paddingLeft - browser.paddingRight
+        val tabSpace = available - dp(104) - browser.paddingLeft - browser.paddingRight
         val capacity = (tabSpace / dp(110)).coerceIn(1, MAX_TABS)
         val start = (active - capacity / 2).coerceIn(0, (tabs.size - capacity).coerceAtLeast(0))
         val shown = minOf(capacity, tabs.size)
@@ -366,7 +368,7 @@ class BrowserActivity : Activity() {
                 }
                 val description = listOfNotNull(
                     "현재 탭".takeIf { selected }, "비공개".takeIf { item.privateMode && item.page != null }, title,
-                ).joinToString(" · ")
+                ).joinToString(", ")
                 if (chip.text != title) chip.text = title
                 if (chip.contentDescription != description) chip.contentDescription = description
                 chip.isSelected = selected
@@ -416,7 +418,7 @@ class BrowserActivity : Activity() {
         val tabCount = tabs.size.toString()
         if (tabsButton.text != tabCount) {
             tabsButton.text = tabCount
-            tabsButton.contentDescription = "탭 · $tabCount"
+            tabsButton.contentDescription = "탭 ${tabCount}개"
         }
         drawTabs()
         refreshProgress()
@@ -483,9 +485,9 @@ class BrowserActivity : Activity() {
     }
 
     private fun addHomeHeading(title: String) {
-        homeRows.addView(label(title, 17f).apply {
+        homeRows.addView(label(title, 15f).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(0, dp(4), 0, dp(6))
+            setPadding(0, if (homeRows.childCount == 0) 0 else dp(12), 0, dp(6))
             ViewCompat.setAccessibilityHeading(this, true)
         })
     }
@@ -499,11 +501,11 @@ class BrowserActivity : Activity() {
             }
             for (column in 0 until columns) {
                 val params = LinearLayout.LayoutParams(0, dp(66), 1f).apply {
-                    if (column > 0) marginStart = dp(5)
+                    if (column > 0) marginStart = dp(8)
                 }
                 row.addView(items.getOrNull(column) ?: View(this), params)
             }
-            homeRows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            homeRows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
         }
     }
 
@@ -599,7 +601,7 @@ class BrowserActivity : Activity() {
                 val item = results.getOrNull(i)
                 matches[i] = item
                 button.visibility = if (item == null) View.GONE else View.VISIBLE
-                if (item != null) button.text = item.kind + " · " + item.page.title.ifBlank { item.page.url }
+                if (item != null) button.text = item.kind + ": " + item.page.title.ifBlank { item.page.url }
             }
         }
         input.doAfterTextChanged { updateSuggestions() }
@@ -863,8 +865,8 @@ class BrowserActivity : Activity() {
     private fun tabMenu() {
         val entries = tabs.mapIndexed { index, item ->
             val title = item.page?.title ?: "홈"
-            val label = if (item.privateMode) "비공개 · $title" else title
-            (if (index == active) "현재 탭 · $label" else label) to { activate(index) }
+            val label = if (item.privateMode) "비공개: $title" else title
+            (if (index == active) "현재 탭: $label" else label) to { activate(index) }
         }
         val commands = mutableListOf<Pair<String, () -> Unit>>(
             "새 탭" to { addTab() },
@@ -947,13 +949,13 @@ class BrowserActivity : Activity() {
     private fun settings() {
         panels.show("설정", sections = listOf(
             BrowserPanels.Section("화면 및 리모컨", listOf(
-                ("웹페이지 글자 크기 · " + data.textScale + "%") to ::showTextScale,
+                ("웹페이지 글자 크기: " + data.textScale + "%") to ::showTextScale,
                 (if (data.tvSafeArea) "TV 화면 여백 켜짐" else "TV 화면 여백 꺼짐") to {
                     data.tvSafeArea = !data.tvSafeArea
                     render()
                     settings()
                 },
-                (if (data.pointerMode) "방향키 동작 · 커서" else "방향키 동작 · 웹 키 입력") to {
+                (if (data.pointerMode) "방향키 동작: 커서" else "방향키 동작: 웹 키 입력") to {
                     data.pointerMode = !data.pointerMode
                     settings()
                 },
@@ -972,7 +974,7 @@ class BrowserActivity : Activity() {
 
     private fun showTextScale() {
         panels.show("웹페이지 글자 크기", actions = TEXT_SCALES.map { scale ->
-            val title = if (data.textScale == scale) "$scale% · 사용 중" else "$scale%"
+            val title = if (data.textScale == scale) "$scale% (사용 중)" else "$scale%"
             title to {
                 data.textScale = scale
                 if (blocker != null) applyTextScale()
@@ -1111,7 +1113,7 @@ class BrowserActivity : Activity() {
             else -> null
         }
         val actions = files.drop(current * 12).take(12).map { file ->
-            "${file.name} · ${downloads.size(file)}" to { showDownload(file, current) }
+            "${file.name} (${downloads.size(file)})" to { showDownload(file, current) }
         }.toMutableList()
         if (current > 0) actions.add("이전 페이지" to { showDownloadPage(current - 1) })
         if (current < lastPage) actions.add("다음 페이지" to { showDownloadPage(current + 1) })
@@ -1174,7 +1176,7 @@ class BrowserActivity : Activity() {
     private fun about() {
         panels.show(
             "GeckoViewTV",
-            message = "GeckoView 기반 Android TV 브라우저\n${blockerLabel}\n\nuBlock Origin Lite · Raymond Hill · GPL-3.0",
+            message = "GeckoView 기반 Android TV 브라우저\n${blockerLabel}\n\nuBlock Origin Lite (Raymond Hill, GPL-3.0)",
             actions = listOf("확장 소스" to {
                 navigate(Page("https://github.com/uBlockOrigin/uBOL-home"))
             }),

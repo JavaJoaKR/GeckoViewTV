@@ -80,7 +80,7 @@ internal class BrowserDownloads(
             activity.runOnUiThread {
                 busy = false
                 if (!activity.isDestroyed && !activity.isFinishing) {
-                    onStatus(if (result.isSuccess) "다운로드 완료 · ${request.filename}" else
+                    onStatus(if (result.isSuccess) "다운로드 완료: ${request.filename}" else
                         "파일을 저장하지 못했어요. 연결, 파일 크기 또는 저장 공간을 확인하세요.")
                 }
             }

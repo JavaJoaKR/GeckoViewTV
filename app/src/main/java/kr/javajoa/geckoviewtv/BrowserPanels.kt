@@ -158,9 +158,15 @@ internal class BrowserPanels(
             focusables.add(suggestion)
         }
         for (section in sections) {
+            if (rows.childCount > 0) {
+                rows.addView(View(context).apply { setBackgroundColor(0xff414141.toInt()) },
+                    LinearLayout.LayoutParams(-1, dp(1)).apply {
+                        setMargins(dp(8), dp(3), dp(8), dp(3))
+                    })
+            }
             rows.addView(createLabel(section.title, 12f).apply {
                 setTextColor(0xffbdbdbd.toInt())
-                setPadding(dp(8), dp(7), 0, dp(3))
+                setPadding(dp(8), dp(4), 0, dp(3))
                 ViewCompat.setAccessibilityHeading(this, true)
             })
             addActions(section.actions)
@@ -291,7 +297,7 @@ internal class BrowserPanels(
     private fun addRow(rows: LinearLayout, button: Button) {
         button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
         button.setPadding(dp(8), 0, dp(8), 0)
-        rows.addView(button, LinearLayout.LayoutParams(-1, dp(38)))
+        rows.addView(button, LinearLayout.LayoutParams(-1, dp(40)))
     }
 
     private fun surface(color: Int, bordered: Boolean = false) = GradientDrawable().apply {
