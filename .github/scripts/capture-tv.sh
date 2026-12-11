@@ -15,6 +15,19 @@ wait_for_ui() {
     if [[ "$hierarchy" == *"$label"* ]]; then return; fi
   done
   printf 'Expected UI: %s\n' "$label" >&2
+  adb exec-out screencap -p > screenshots/failure.png || true
+  adb shell cat /sdcard/browser-test.xml > screenshots/failure.xml || true
+  adb logcat -b crash -d | tee screenshots/crash-log.txt
+  adb shell dumpsys activity activities | awk '/mResumedActivity|topResumedActivity/' || true
+  python3 - <<'UI'
+import xml.etree.ElementTree as ET
+try:
+    for node in ET.parse("screenshots/failure.xml").iter("node"):
+        if node.get("text") or node.get("content-desc"):
+            print(node.get("package"), node.get("text"), node.get("content-desc"), node.get("bounds"))
+except (OSError, ET.ParseError):
+    pass
+UI
   return 1
 }
 
