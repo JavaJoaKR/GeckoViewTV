@@ -13,6 +13,10 @@ wait_for_ui() {
   for attempt in {1..8}; do
     hierarchy=$(adb shell uiautomator dump /sdcard/browser-test.xml >/dev/null && adb shell cat /sdcard/browser-test.xml)
     if [[ "$hierarchy" == *"$label"* ]]; then return; fi
+    # A fresh emulator can show Android's one-time immersive mode tutorial.
+    if [[ "$hierarchy" == *'text="Viewing full screen"'* && "$hierarchy" == *'text="GOT IT"'* ]]; then
+      tap_label 'GOT IT' android
+    fi
   done
   printf 'Expected UI: %s\n' "$label" >&2
   adb exec-out screencap -p > screenshots/failure.png || true
@@ -38,13 +42,15 @@ tap_label() {
 import re, sys
 import xml.etree.ElementTree as ET
 for node in ET.parse(sys.stdin).iter("node"):
+    if len(sys.argv) > 2 and node.get("package") != sys.argv[2]:
+        continue
     if sys.argv[1] in (node.get("text"), node.get("content-desc")) and node.get("enabled") == "true":
         left, top, right, bottom = map(int, re.findall(r"[0-9]+", node.attrib["bounds"]))
         print((left + right) // 2, (top + bottom) // 2)
         break
 else:
     raise SystemExit("No enabled control: " + sys.argv[1])
-' "$1")
+' "$@")
   read -r x y <<< "$point"
   adb shell input tap "$x" "$y"
 }
