@@ -19,10 +19,13 @@ internal class BrowserPanels(
     private val createButton: (String, () -> Unit) -> Button,
     private val createLabel: (String, Float) -> TextView,
 ) {
+    data class Section(val title: String, val actions: List<Pair<String, () -> Unit>>)
+
     private val context = root.context
     private var overlay: FrameLayout? = null
     private var previousFocus: View? = null
     private var editor: EditText? = null
+    private var onCancel: (() -> Unit)? = null
     private val status = createLabel("", 15f).apply {
         setPadding(dp(16), dp(10), dp(16), dp(10))
         background = surface(0xff323232.toInt())
@@ -44,26 +47,33 @@ internal class BrowserPanels(
         message: String? = null,
         actions: List<Pair<String, () -> Unit>> = emptyList(),
         input: EditText? = null,
+        feedback: TextView? = null,
         closeLabel: String? = "닫기",
         focusClose: Boolean = false,
+        sections: List<Section> = emptyList(),
+        focusIndex: Int = 0,
+        cancelAction: (() -> Unit)? = null,
     ) {
         dismiss()
         previousFocus = root.findFocus()
         browser.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         editor = input
+        onCancel = cancelAction
 
         val layer = FrameLayout(context).apply {
-            setBackgroundColor(0x98000000.toInt())
+            setBackgroundColor(if (feedback == null) 0x98000000.toInt() else 0x24000000)
             isClickable = true
             accessibilityPaneTitleCompat(title)
         }
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = surface(0xff222222.toInt())
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(18), dp(18), dp(18), dp(14))
             isClickable = true
-            addView(createLabel(title, 22f))
+            addView(createLabel(title, 24f).apply {
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+            })
         }
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -85,13 +95,29 @@ internal class BrowserPanels(
             rows.addView(input, LinearLayout.LayoutParams(-1, dp(50)))
             focusables.add(input)
         }
-        for ((text, callback) in actions) {
-            focusables.add(addAction(rows, text) {
-                if (input == null) dismiss()
-                callback()
-            })
+        feedback?.let {
+            it.setPadding(0, dp(8), 0, dp(8))
+            it.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            rows.addView(it)
         }
-        val close = closeLabel?.let { addAction(rows, it, ::dismiss).also(focusables::add) }
+        fun addActions(entries: List<Pair<String, () -> Unit>>) {
+            for ((text, callback) in entries) {
+                focusables.add(addAction(rows, text) {
+                    if (input == null) dismiss(cancelled = false)
+                    callback()
+                })
+            }
+        }
+        addActions(actions)
+        for (section in sections) {
+            rows.addView(createLabel(section.title, 13f).apply {
+                setTextColor(0xffc2c2c2.toInt())
+                setPadding(dp(4), dp(10), 0, dp(5))
+                androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+            })
+            addActions(section.actions)
+        }
+        val close = closeLabel?.let { addAction(rows, it) { dismiss() }.also(focusables::add) }
         for ((index, view) in focusables.withIndex()) {
             view.nextFocusUpId = focusables.getOrElse(index - 1) { view }.id
             view.nextFocusDownId = focusables.getOrElse(index + 1) { view }.id
@@ -99,21 +125,26 @@ internal class BrowserPanels(
             view.nextFocusRightId = view.id
         }
 
-        val width = dp(430).coerceAtMost((root.width - dp(28)).coerceAtLeast(dp(140)))
+        val width = dp(if (feedback == null) 430 else 300).coerceAtMost((root.width - dp(28)).coerceAtLeast(dp(140)))
         layer.addView(panel, FrameLayout.LayoutParams(width, -1, Gravity.END).apply {
             setMargins(dp(14), dp(14), dp(14), dp(14))
         })
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         status.bringToFront()
         overlay = layer
-        (if (focusClose) close else focusables.firstOrNull())?.requestFocus()
+        (if (focusClose) close else focusables.getOrNull(focusIndex))?.apply {
+            isFocusableInTouchMode = true
+            requestFocus()
+        }
         input?.post {
             if (editor === input) keyboard()?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
         }
     }
 
-    fun dismiss() {
+    fun dismiss(cancelled: Boolean = true) {
         val layer = overlay ?: return
+        val cancel = onCancel
+        onCancel = null
         editor?.let { keyboard()?.hideSoftInputFromWindow(it.windowToken, 0) }
         editor = null
         root.removeView(layer)
@@ -122,6 +153,7 @@ internal class BrowserPanels(
         browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         previousFocus?.takeIf { it.isShown }?.requestFocus()
         previousFocus = null
+        if (cancelled) cancel?.invoke()
     }
 
     fun showStatus(message: String) {
@@ -135,7 +167,9 @@ internal class BrowserPanels(
     private fun addAction(rows: LinearLayout, text: String, click: () -> Unit): Button =
         createButton(text, click).apply {
             id = View.generateViewId()
-            rows.addView(this, LinearLayout.LayoutParams(-1, dp(45)).apply { bottomMargin = dp(5) })
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(13), 0, dp(11), 0)
+            rows.addView(this, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
         }
 
     private fun surface(color: Int) = GradientDrawable().apply {

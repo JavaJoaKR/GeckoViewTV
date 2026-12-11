@@ -66,9 +66,26 @@ internal class BrowserData(context: Context) {
         prefs.edit().putString("favorites", json(favorites)).apply()
     }
 
+    var recentlyClosed = read("closed", 8)
+        private set
+
+    fun rememberClosed(page: Page) {
+        if (!webUrl(page.url)) return
+        recentlyClosed = (listOf(page) + recentlyClosed.filterNot { it.url == page.url }).take(8)
+        prefs.edit().putString("closed", json(recentlyClosed)).apply()
+    }
+
+    fun forgetClosed(page: Page) {
+        recentlyClosed = recentlyClosed.filterNot { it.url == page.url }
+        prefs.edit().putString("closed", json(recentlyClosed)).apply()
+    }
+
+    fun quickLinks(): List<Page> = (favorites + history).distinctBy { it.url }.take(4)
+
     fun clearHistory() {
         history = emptyList()
-        prefs.edit().remove("history").apply()
+        recentlyClosed = emptyList()
+        prefs.edit().remove("history").remove("closed").apply()
     }
 
     var blockingEnabled: Boolean

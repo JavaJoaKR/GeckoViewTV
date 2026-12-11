@@ -49,6 +49,11 @@ android {
         }
     }
 
+    androidResources {
+        // Keep extension directories such as _locales, which the default asset filter drops.
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging = !providers.gradleProperty('directNativeLibraries').isPresent()

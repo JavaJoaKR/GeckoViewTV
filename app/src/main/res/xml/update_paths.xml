@@ -1,3 +1,4 @@
 <paths>
     <cache-path name="updates" path="updates/" />
+    <files-path name="downloads" path="web-downloads/" />
 </paths>
