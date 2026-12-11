@@ -44,7 +44,9 @@ import xml.etree.ElementTree as ET
 for node in ET.parse(sys.stdin).iter("node"):
     if len(sys.argv) > 2 and node.get("package") != sys.argv[2]:
         continue
-    if sys.argv[1] in (node.get("text"), node.get("content-desc")) and node.get("enabled") == "true":
+    if node.get("clickable") != "true" or node.get("enabled") != "true":
+        continue
+    if sys.argv[1] in (node.get("text"), node.get("content-desc")):
         left, top, right, bottom = map(int, re.findall(r"[0-9]+", node.attrib["bounds"]))
         print((left + right) // 2, (top + bottom) // 2)
         break
@@ -135,12 +137,14 @@ wait_for_ui "앞으로"
 capture chrome
 adb shell input keyevent KEYCODE_MENU
 wait_for_ui '브라우저 메뉴'
+wait_for_ui '페이지 도구'
 capture menu
-tap_label '페이지 도구'
+adb shell input keyevent KEYCODE_BACK
 tap_label '사이트 정보'
 wait_for_ui '보안 연결이 아니에요'
 adb shell input keyevent KEYCODE_BACK
 adb shell input keyevent KEYCODE_MENU
+wait_for_ui '설정'
 tap_label '설정'
 wait_for_ui 'TV 화면 여백 꺼짐'
 capture settings

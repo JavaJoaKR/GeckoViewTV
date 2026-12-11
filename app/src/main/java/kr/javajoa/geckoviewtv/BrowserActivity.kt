@@ -152,11 +152,12 @@ class BrowserActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setBaselineAligned(false)
         }
-        tabStrip.addView(tabChips, LinearLayout.LayoutParams(0, -2, 1f))
+        tabStrip.addView(tabChips, LinearLayout.LayoutParams(-2, -2))
         stripClose = iconButton(R.drawable.toolbar_close, "현재 탭 닫기", ::closeCurrent)
         val newTab = iconButton(R.drawable.toolbar_add, "새 탭 추가") { addTab(privateMode = tab.privateMode) }
         tabStrip.addView(stripClose, LinearLayout.LayoutParams(dp(44), dp(44)))
         tabStrip.addView(newTab, LinearLayout.LayoutParams(dp(44), dp(44)))
+        tabStrip.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         tabsButton = button("탭", ::tabMenu)
         tabStrip.addView(tabsButton, LinearLayout.LayoutParams(dp(78), dp(44)).apply { marginStart = dp(6) })
         chrome.addView(tabStrip, LinearLayout.LayoutParams(-1, -2))
@@ -278,9 +279,11 @@ class BrowserActivity : Activity() {
 
     private fun drawTabs() {
         val available = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val capacity = ((available - dp(210) - browser.paddingLeft * 2) / dp(138)).coerceIn(1, MAX_TABS)
+        val tabSpace = available - dp(210) - browser.paddingLeft * 2
+        val capacity = (tabSpace / dp(138)).coerceIn(1, MAX_TABS)
         val start = (active - capacity / 2).coerceIn(0, (tabs.size - capacity).coerceAtLeast(0))
         val shown = minOf(capacity, tabs.size)
+        val chipWidth = (tabSpace / shown - dp(4)).coerceIn(dp(62), dp(190))
         while (tabButtons.size < shown) {
             val chip = button("") {}.apply {
                 setOnClickListener {
@@ -297,7 +300,7 @@ class BrowserActivity : Activity() {
                 }
             }
             tabButtons.add(chip)
-            tabChips.addView(chip, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) })
+            tabChips.addView(chip, LinearLayout.LayoutParams(chipWidth, dp(44)).apply { marginEnd = dp(4) })
         }
         tabButtons.forEachIndexed { offset, chip ->
             val index = start + offset
@@ -305,6 +308,9 @@ class BrowserActivity : Activity() {
             chip.visibility = if (item == null) View.GONE else View.VISIBLE
             if (item != null) {
                 val title = item.page?.title ?: if (item.privateMode) "비공개 탭" else "새 탭"
+                if (chip.layoutParams.width != chipWidth) {
+                    chip.layoutParams = chip.layoutParams.apply { width = chipWidth }
+                }
                 val selected = index == active
                 val description = listOfNotNull(
                     "현재 탭".takeIf { selected }, "비공개".takeIf { item.privateMode && item.page != null }, title,
@@ -940,8 +946,8 @@ class BrowserActivity : Activity() {
         val page = tab.page ?: return
         val uri = runCatching { URI(page.url) }.getOrNull()
         val connection = when {
+            uri?.scheme.equals("http", true) || tab.secure == false -> "보안 연결이 아니에요."
             tab.secure == true -> "보안 연결 (HTTPS)"
-            tab.secure == false || uri?.scheme.equals("http", true) -> "보안 연결이 아니에요."
             else -> "연결 보안 상태를 확인하지 못했어요."
         }
         panels.show("사이트 정보", message = listOfNotNull(uri?.host, connection).joinToString("\n"),
@@ -1297,7 +1303,7 @@ class BrowserActivity : Activity() {
     }
 
     private fun iconButton(icon: Int, title: String, click: () -> Unit) = ImageButton(this).apply {
-        isFocusableInTouchMode = true
+        isFocusable = true
         scaleType = ImageView.ScaleType.CENTER
         setPadding(0, 0, 0, 0)
         background = StateListDrawable().apply {

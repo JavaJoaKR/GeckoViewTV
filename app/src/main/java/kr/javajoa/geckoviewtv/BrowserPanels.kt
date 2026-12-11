@@ -154,7 +154,6 @@ internal class BrowserPanels(
             }
             setMargins(dp(16), dp(top), dp(16), dp(16))
         })
-        layer.setOnClickListener { dismiss() }
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         status.bringToFront()
         overlay = layer
