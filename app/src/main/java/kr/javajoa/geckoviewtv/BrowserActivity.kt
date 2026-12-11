@@ -87,6 +87,7 @@ class BrowserActivity : Activity() {
     private lateinit var stripClose: ImageButton
     private lateinit var homeHeader: LinearLayout
     private lateinit var pageToolbar: LinearLayout
+    private lateinit var menuButton: ImageButton
     private lateinit var masthead: TextView
     private lateinit var homeSearch: Button
     private lateinit var address: Button
@@ -145,7 +146,7 @@ class BrowserActivity : Activity() {
         }
         tabStrip = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(7), dp(16), dp(7))
+            setPadding(dp(8), dp(3), dp(8), dp(3))
             setBackgroundColor(TAB_RAIL)
         }
         tabChips = LinearLayout(this).apply {
@@ -155,14 +156,22 @@ class BrowserActivity : Activity() {
         tabStrip.addView(tabChips, LinearLayout.LayoutParams(-2, -2))
         stripClose = iconButton(R.drawable.toolbar_close, "현재 탭 닫기", ::closeCurrent)
         val newTab = iconButton(R.drawable.toolbar_add, "새 탭 추가") { addTab(privateMode = tab.privateMode) }
-        tabStrip.addView(stripClose, LinearLayout.LayoutParams(dp(44), dp(44)))
-        tabStrip.addView(newTab, LinearLayout.LayoutParams(dp(44), dp(44)))
+        tabStrip.addView(stripClose, LinearLayout.LayoutParams(dp(36), dp(38)))
+        tabStrip.addView(newTab, LinearLayout.LayoutParams(dp(36), dp(38)))
         tabStrip.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        tabsButton = button("탭", ::tabMenu)
-        tabStrip.addView(tabsButton, LinearLayout.LayoutParams(dp(78), dp(44)).apply { marginStart = dp(6) })
+        tabsButton = button("", ::tabMenu).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(0, 0, 0, 0)
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS, radius = 7))
+                addState(intArrayOf(android.R.attr.state_pressed), rounded(FOCUS, radius = 7))
+                addState(intArrayOf(), rounded(TAB_ACTIVE, divider = true, radius = 7))
+            }
+        }
+        tabStrip.addView(tabsButton, tabCounterLayout())
         chrome.addView(tabStrip, LinearLayout.LayoutParams(-1, -2))
 
-        masthead = label("GeckoViewTV", 38f).apply {
+        masthead = label("GeckoViewTV", 29f).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             includeFontPadding = false
             maxLines = 1
@@ -175,7 +184,7 @@ class BrowserActivity : Activity() {
         }
         val wordmark = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            addView(mark, LinearLayout.LayoutParams(dp(60), dp(60)).apply { marginEnd = dp(14) })
+            addView(mark, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(9) })
             addView(masthead, LinearLayout.LayoutParams(-2, -2))
         }
         homeSearch = button("주소 또는 검색어", ::editAddress).apply {
@@ -184,19 +193,19 @@ class BrowserActivity : Activity() {
         homeHeader = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(40), dp(20), dp(18))
-            addView(wordmark, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(23) })
-            addView(homeSearch, LinearLayout.LayoutParams(-1, dp(58)))
+            setPadding(dp(14), dp(26), dp(14), dp(8))
+            addView(wordmark, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+            addView(homeSearch, LinearLayout.LayoutParams(-1, dp(43)))
         }
 
         pageToolbar = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(7), dp(3), dp(7), dp(3))
             setBackgroundColor(RAIL)
         }
         fun navButton(icon: Int, title: String, callback: () -> Unit) =
             iconButton(icon, title, callback).also {
-                pageToolbar.addView(it, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(2) })
+                pageToolbar.addView(it, LinearLayout.LayoutParams(dp(39), dp(40)))
             }
         back = navButton(R.drawable.toolbar_back, "뒤로") { tab.session?.goBack() }
         forward = navButton(R.drawable.toolbar_forward, "앞으로") { tab.session?.goForward() }
@@ -204,15 +213,18 @@ class BrowserActivity : Activity() {
         homeButton = navButton(R.drawable.toolbar_home, "홈", ::openHome)
         siteInfo = navButton(R.drawable.toolbar_site, "사이트 정보", ::showSiteInfo)
         address = button("주소 또는 검색어", ::editAddress).apply { styleAddress(home = false) }
-        pageToolbar.addView(address, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(4) })
+        pageToolbar.addView(address, LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+            marginStart = dp(3)
+            marginEnd = dp(3)
+        })
         favorite = navButton(R.drawable.toolbar_star, "즐겨찾기 추가", ::toggleFavorite)
-        navButton(R.drawable.toolbar_menu, "브라우저 메뉴", ::menu)
+        menuButton = navButton(R.drawable.toolbar_menu, "브라우저 메뉴", ::menu)
         chrome.addView(pageToolbar)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progressTintList = ColorStateList.valueOf(INK)
         }
-        chrome.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
+        chrome.addView(progress, LinearLayout.LayoutParams(-1, dp(2)))
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(chrome, LinearLayout.LayoutParams(-1, -2))
@@ -227,7 +239,9 @@ class BrowserActivity : Activity() {
         home.addView(startPage)
         viewport.addView(home, full())
         browser.addView(content, full())
-        panels = BrowserPanels(root, browser, ::button, ::label)
+        panels = BrowserPanels(root, browser, ::button, ::label) {
+            if (chrome.isShown) browser.paddingTop + chrome.height else 0
+        }
         setContentView(root)
         root.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             if (right - left != oldRight - oldLeft && tabs.isNotEmpty()) {
@@ -267,9 +281,9 @@ class BrowserActivity : Activity() {
 
     private fun layoutHome() {
         val width = root.width - browser.paddingLeft - browser.paddingRight
-        val inset = maxOf(dp(20), (width - dp(940)) / 2)
-        if (homeRows.paddingLeft != inset) homeRows.setPadding(inset, dp(12), inset, dp(30))
-        val searchWidth = (width - dp(40)).coerceIn(dp(180), dp(660))
+        val inset = maxOf(dp(14), (width - dp(680)) / 2)
+        if (homeRows.paddingLeft != inset) homeRows.setPadding(inset, dp(8), inset, dp(18))
+        val searchWidth = (width - dp(28)).coerceIn(dp(150), dp(520))
         val params = homeSearch.layoutParams as LinearLayout.LayoutParams
         if (params.width != searchWidth) {
             params.width = searchWidth
@@ -277,13 +291,29 @@ class BrowserActivity : Activity() {
         }
     }
 
+    private fun tabCounterLayout() = LinearLayout.LayoutParams(dp(36), dp(34)).apply {
+        marginStart = dp(3)
+        marginEnd = dp(3)
+    }
+
+    private fun compactToolbar(narrow: Boolean) {
+        val parent = if (narrow) pageToolbar else tabStrip
+        if (tabsButton.parent !== parent) {
+            (tabsButton.parent as ViewGroup).removeView(tabsButton)
+            val index = if (narrow) pageToolbar.indexOfChild(menuButton) else parent.childCount
+            parent.addView(tabsButton, index, tabCounterLayout())
+        }
+        tabStrip.visibility = if (narrow) View.GONE else View.VISIBLE
+    }
+
     private fun drawTabs() {
+        if (tabStrip.visibility != View.VISIBLE) return
         val available = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val tabSpace = available - dp(210) - browser.paddingLeft * 2
-        val capacity = (tabSpace / dp(138)).coerceIn(1, MAX_TABS)
+        val tabSpace = available - dp(130) - browser.paddingLeft - browser.paddingRight
+        val capacity = (tabSpace / dp(110)).coerceIn(1, MAX_TABS)
         val start = (active - capacity / 2).coerceIn(0, (tabs.size - capacity).coerceAtLeast(0))
         val shown = minOf(capacity, tabs.size)
-        val chipWidth = (tabSpace / shown - dp(4)).coerceIn(dp(62), dp(190))
+        val chipWidth = (tabSpace / shown - dp(4)).coerceIn(dp(62), dp(156))
         while (tabButtons.size < shown) {
             val chip = button("") {}.apply {
                 setOnClickListener {
@@ -293,14 +323,16 @@ class BrowserActivity : Activity() {
                     }
                 }
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                textSize = 14f
+                setPadding(dp(8), 0, dp(6), 0)
                 background = StateListDrawable().apply {
-                    addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS, radius = 12))
-                    addState(intArrayOf(android.R.attr.state_selected), rounded(TAB_ACTIVE, divider = true, radius = 12))
-                    addState(intArrayOf(), rounded(TAB_RAIL, radius = 12))
+                    addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS, radius = 7))
+                    addState(intArrayOf(android.R.attr.state_selected), rounded(TAB_ACTIVE, divider = true, radius = 7))
+                    addState(intArrayOf(), rounded(TAB_RAIL, radius = 7))
                 }
             }
             tabButtons.add(chip)
-            tabChips.addView(chip, LinearLayout.LayoutParams(chipWidth, dp(44)).apply { marginEnd = dp(4) })
+            tabChips.addView(chip, LinearLayout.LayoutParams(chipWidth, dp(34)).apply { marginEnd = dp(3) })
         }
         tabButtons.forEachIndexed { offset, chip ->
             val index = start + offset
@@ -325,15 +357,15 @@ class BrowserActivity : Activity() {
 
     private fun Button.styleAddress(home: Boolean) {
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        textSize = if (home) 19f else 17f
-        isFocusableInTouchMode = true
-        setPadding(dp(17), 0, dp(15), 0)
-        compoundDrawablePadding = dp(11)
+        textSize = if (home) 16f else 15f
+        isFocusableInTouchMode = home
+        setPadding(dp(11), 0, dp(9), 0)
+        compoundDrawablePadding = dp(7)
         setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.home_search, 0, 0, 0)
         compoundDrawableTintList = addressColors()
         setTextColor(addressColors())
         background = StateListDrawable().apply {
-            val radius = if (home) 28 else 18
+            val radius = if (home) 21 else 17
             addState(intArrayOf(android.R.attr.state_focused), rounded(FOCUS, radius = radius))
             addState(intArrayOf(android.R.attr.state_pressed), rounded(FOCUS, radius = radius))
             addState(intArrayOf(), rounded(TAB_ACTIVE, divider = true, radius = radius))
@@ -354,7 +386,9 @@ class BrowserActivity : Activity() {
         reload.isEnabled = tab.page != null
         updateIcon(reload, if (tab.loading) R.drawable.toolbar_close else R.drawable.toolbar_reload,
             if (tab.loading) "로딩 중지" else "새로고침")
-        val narrow = root.width in 1 until dp(470)
+        val narrow = root.width - browser.paddingLeft - browser.paddingRight in 1 until dp(520)
+        compactToolbar(narrow)
+        forward.visibility = if (narrow) View.GONE else View.VISIBLE
         homeButton.visibility = if (narrow) View.GONE else View.VISIBLE
         siteInfo.visibility = if (tab.page != null && !narrow) View.VISIBLE else View.GONE
         updateIcon(siteInfo, if (tab.secure == true) R.drawable.toolbar_lock else R.drawable.toolbar_site, "사이트 정보")
@@ -363,8 +397,11 @@ class BrowserActivity : Activity() {
         updateIcon(favorite, if (saved) R.drawable.toolbar_star_filled else R.drawable.toolbar_star,
             if (saved) "즐겨찾기 삭제" else "즐겨찾기 추가")
         stripClose.isEnabled = tabs.size > 1 || tab.page != null || tab.privateMode
-        val tabCount = "탭 · " + tabs.size
-        if (tabsButton.text != tabCount) tabsButton.text = tabCount
+        val tabCount = tabs.size.toString()
+        if (tabsButton.text != tabCount) {
+            tabsButton.text = tabCount
+            tabsButton.contentDescription = "탭 · $tabCount"
+        }
         drawTabs()
         refreshProgress()
     }
@@ -428,15 +465,15 @@ class BrowserActivity : Activity() {
             addHomeHeading("최근 방문")
             for (page in recents) {
                 val row = homeTile(page) { navigate(page) }
-                homeRows.addView(row, LinearLayout.LayoutParams(-1, dp(55)).apply { bottomMargin = dp(6) })
+                homeRows.addView(row, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(3) })
             }
         }
     }
 
     private fun addHomeHeading(title: String) {
-        homeRows.addView(label(title, 21f).apply {
+        homeRows.addView(label(title, 17f).apply {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(0, dp(4), 0, dp(10))
+            setPadding(0, dp(4), 0, dp(6))
             ViewCompat.setAccessibilityHeading(this, true)
         })
     }
@@ -449,12 +486,12 @@ class BrowserActivity : Activity() {
                 setBaselineAligned(false)
             }
             for (column in 0 until columns) {
-                val params = LinearLayout.LayoutParams(0, dp(78), 1f).apply {
-                    if (column > 0) marginStart = dp(8)
+                val params = LinearLayout.LayoutParams(0, dp(59), 1f).apply {
+                    if (column > 0) marginStart = dp(5)
                 }
                 row.addView(items.getOrNull(column) ?: View(this), params)
             }
-            homeRows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            homeRows.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
     }
 
@@ -464,20 +501,20 @@ class BrowserActivity : Activity() {
         val caption = if (host == null || title == host || title == page.url) title else "$title\n$host"
         return homeAction(caption, onClick).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            textSize = 16f
+            textSize = 14f
             maxLines = 2
-            setPadding(dp(13), dp(5), dp(11), dp(5))
+            setPadding(dp(8), dp(3), dp(8), dp(3))
         }
     }
 
     private fun siteTile(title: String, icon: Int, onClick: () -> Unit) = homeAction(title, onClick).apply {
         val glyph = getDrawable(icon)?.mutate()
-        glyph?.setBounds(0, 0, dp(30), dp(30))
+        glyph?.setBounds(0, 0, dp(23), dp(23))
         setCompoundDrawablesRelative(null, glyph, null, null)
         compoundDrawableTintList = addressColors()
-        compoundDrawablePadding = dp(5)
-        setPadding(dp(8), dp(9), dp(8), dp(8))
-        textSize = 16f
+        compoundDrawablePadding = dp(3)
+        setPadding(dp(5), dp(5), dp(5), dp(5))
+        textSize = 14f
     }
 
     private fun homeAction(title: String, onClick: () -> Unit) = button(title, onClick).apply {
@@ -771,7 +808,7 @@ class BrowserActivity : Activity() {
         pointer.reset()
         controlsVisible = true
         render()
-        if (tab.page == null) homeSearch.requestFocus() else address.requestFocus()
+        if (tab.page == null) homeSearch.requestFocus() else address.requestFocusFromTouch()
     }
 
     private fun addTab(privateMode: Boolean = false) {
@@ -819,6 +856,7 @@ class BrowserActivity : Activity() {
                 BrowserPanels.Section("열린 탭", entries),
                 BrowserPanels.Section("탭 관리", commands),
             ),
+            placement = BrowserPanels.Placement.MENU,
             focusIndex = active,
         )
     }
@@ -840,11 +878,14 @@ class BrowserActivity : Activity() {
     }
 
     private fun menu() {
-        val actions = buildList {
+        val actions = buildList<Pair<String, () -> Unit>> {
             add("새 탭" to { addTab() })
             add("새 비공개 탭" to { addTab(privateMode = true) })
             if (tab.page != null) {
                 add("페이지에서 찾기" to ::findInPage)
+                if (forward.visibility != View.VISIBLE && tab.canForward) {
+                    add("앞으로" to { tab.session?.goForward() })
+                }
                 add("페이지 도구" to ::showPageTools)
             }
         }
@@ -990,7 +1031,7 @@ class BrowserActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT
             imeOptions = EditorInfo.IME_ACTION_SEARCH
         }
-        val result = label("", 15f)
+        val result = label("", 13f).apply { visibility = View.GONE }
         var previous = ""
         var request = 0
         val search: (Boolean) -> Unit = { backwards ->
@@ -1000,6 +1041,7 @@ class BrowserActivity : Activity() {
                 val flags = if (backwards) GeckoSession.FINDER_FIND_BACKWARDS else 0
                 finder.find(query.takeUnless { it == previous }, flags).accept({ match ->
                     if (owner === tab && id == request && result.isAttachedToWindow) {
+                        result.visibility = View.VISIBLE
                         result.text = when {
                             match == null || !match.found -> "일치하는 텍스트가 없어요."
                             match.total <= 0 -> "${match.current}번째 일치"
@@ -1007,7 +1049,10 @@ class BrowserActivity : Activity() {
                         }
                     }
                 }, {
-                    if (id == request && result.isAttachedToWindow) result.text = "페이지에서 찾지 못했어요."
+                    if (id == request && result.isAttachedToWindow) {
+                        result.visibility = View.VISIBLE
+                        result.text = "페이지에서 찾지 못했어요."
+                    }
                 })
                 previous = query
             }
@@ -1019,10 +1064,11 @@ class BrowserActivity : Activity() {
         }
         panels.show(
             "페이지에서 찾기",
-            actions = listOf("다음 일치" to { search(false) }, "이전 일치" to { search(true) }),
+            actions = listOf("이전 일치" to { search(true) }, "다음 일치" to { search(false) }),
             input = input,
             feedback = result,
-            placement = BrowserPanels.Placement.MENU,
+            placement = BrowserPanels.Placement.FIND,
+            cancelAction = { finder.clear() },
         )
     }
 
