@@ -117,6 +117,14 @@ capture chrome
 adb shell input keyevent KEYCODE_MENU
 wait_for_ui '브라우저 메뉴'
 capture menu
+tap_label '페이지 도구'
+tap_label '사이트 정보'
+wait_for_ui '보안 연결이 아니에요'
+adb shell input keyevent KEYCODE_BACK
+adb shell input keyevent KEYCODE_MENU
+tap_label '설정'
+wait_for_ui 'TV 화면 여백 꺼짐'
+capture settings
 adb logcat -d -s ContentBlocker:W GeckoConsole:W > screenshots/browser-log.txt
 wait_for_ui 'uBO Lite 켜짐'
 adb shell input keyevent KEYCODE_BACK
@@ -134,8 +142,8 @@ assert any(
 '
 capture tabs
 adb shell input keyevent KEYCODE_BACK
-tap_label '즐겨찾기'
-wait_for_ui '저장됨'
+tap_label '즐겨찾기 추가'
+wait_for_ui '즐겨찾기 삭제'
 tap_label '홈'
 wait_for_ui '열린 탭 이어보기'
 wait_for_ui '즐겨찾기'
@@ -158,7 +166,6 @@ tap_label '열기'
 wait_for_ui '파일 다운로드'
 tap_label '저장'
 wait_for_ui '다운로드 완료'
-adb shell input keyevent KEYCODE_BACK
 adb shell input keyevent KEYCODE_MENU
 wait_for_ui '브라우저 메뉴'
 tap_label '다운로드'

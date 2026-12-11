@@ -39,12 +39,16 @@ internal class RemotePointer(
     private var heldAt = 0L
     private var lastFrame = 0L
     private var visible = false
+    private var animateUntil = 0L
+    private var selectDown = false
     private val density = resources.displayMetrics.density
     private val frame = Runnable { advance() }
     private val animateRing = Runnable { invalidate() }
 
     init {
         setWillNotDraw(false)
+        visibility = GONE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         outline.strokeWidth = 5f * density
         rainbow.strokeWidth = 2.8f * density
     }
@@ -58,8 +62,8 @@ internal class RemotePointer(
             else -> return select(event)
         }
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> held.add(code)
-            KeyEvent.ACTION_UP -> held.remove(code)
+            KeyEvent.ACTION_DOWN -> if (!held.add(code)) return true
+            KeyEvent.ACTION_UP -> if (!held.remove(code)) return true
             else -> return false
         }
         val horizontal = held.lastOrNull { it == KeyEvent.KEYCODE_DPAD_LEFT || it == KeyEvent.KEYCODE_DPAD_RIGHT }
@@ -86,18 +90,25 @@ internal class RemotePointer(
     }
 
     fun showOnPage(show: Boolean) {
-        visibility = if (show) VISIBLE else GONE
         if (show) {
-            bringToFront()
-            visible = true
-            invalidate()
-        } else {
+            visibility = VISIBLE
+            if (!visible) showRing()
+        } else if (visibility != GONE || visible) {
+            visibility = GONE
             reset()
         }
     }
 
+    private fun showRing() {
+        visible = true
+        animateUntil = SystemClock.uptimeMillis() + 900
+        invalidate()
+    }
+
     fun reset() {
         held.clear()
+        selectDown = false
+        animateUntil = 0L
         removeCallbacks(frame)
         removeCallbacks(animateRing)
         dx = 0f
@@ -107,8 +118,9 @@ internal class RemotePointer(
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
-        x = w / 2f
-        y = h / 2f
+        // Preserve the relative pointer position when browser chrome or safe insets change.
+        x = if (oldW > 0) x * w / oldW else w / 2f
+        y = if (oldH > 0) y * h / oldH else h / 2f
     }
 
     private fun steer(horizontal: Float, vertical: Float) {
@@ -118,9 +130,11 @@ internal class RemotePointer(
         dy = vertical / length
         if (dx == 0f && dy == 0f) {
             removeCallbacks(frame)
+            if (!wasStill) showRing()
             return
         }
         if (wasStill) {
+            removeCallbacks(animateRing)
             heldAt = SystemClock.uptimeMillis()
             lastFrame = heldAt - 16
             advance()
@@ -156,12 +170,16 @@ internal class RemotePointer(
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
             KeyEvent.KEYCODE_BUTTON_A -> {
-                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && width > 0 && height > 0) {
-                    val time = SystemClock.uptimeMillis()
-                    visible = true
-                    invalidate()
-                    sendTouch(time, MotionEvent.ACTION_DOWN)
-                    sendTouch(time, MotionEvent.ACTION_UP)
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) selectDown = true
+                if (event.action == KeyEvent.ACTION_UP) {
+                    val tap = selectDown && !event.isCanceled && width > 0 && height > 0
+                    selectDown = false
+                    if (tap) {
+                        val time = SystemClock.uptimeMillis()
+                        showRing()
+                        sendTouch(time, MotionEvent.ACTION_DOWN)
+                        sendTouch(time, MotionEvent.ACTION_UP)
+                    }
                 }
                 return true
             }
@@ -183,14 +201,15 @@ internal class RemotePointer(
         if (!visible || !isShown) return
         val moving = dx != 0f || dy != 0f
         val animated = ValueAnimator.areAnimatorsEnabled()
-        val angle = if (animated) (SystemClock.uptimeMillis() % 3600L) / 10f else 0f
+        val now = SystemClock.uptimeMillis()
+        val angle = if (animated) (minOf(now, animateUntil).takeUnless { moving } ?: now) % 3600L / 10f else 0f
         canvas.save()
         canvas.translate(x, y)
         canvas.drawCircle(0f, 0f, 8f * density, outline)
         canvas.rotate(angle)
         canvas.drawCircle(0f, 0f, 8f * density, rainbow)
         canvas.restore()
-        if (animated && !moving && isShown && hasWindowFocus()) {
+        if (animated && !moving && now < animateUntil && hasWindowFocus()) {
             removeCallbacks(animateRing)
             postDelayed(animateRing, 42L)
         }

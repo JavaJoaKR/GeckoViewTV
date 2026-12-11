@@ -19,6 +19,8 @@ internal class BrowserPanels(
     private val createButton: (String, () -> Unit) -> Button,
     private val createLabel: (String, Float) -> TextView,
 ) {
+    enum class Placement { SIDE, MENU, ADDRESS }
+
     data class Section(val title: String, val actions: List<Pair<String, () -> Unit>>)
 
     private val context = root.context
@@ -48,6 +50,8 @@ internal class BrowserPanels(
         actions: List<Pair<String, () -> Unit>> = emptyList(),
         input: EditText? = null,
         feedback: TextView? = null,
+        suggestions: List<Button> = emptyList(),
+        placement: Placement = Placement.SIDE,
         closeLabel: String? = "닫기",
         focusClose: Boolean = false,
         sections: List<Section> = emptyList(),
@@ -62,7 +66,7 @@ internal class BrowserPanels(
         onCancel = cancelAction
 
         val layer = FrameLayout(context).apply {
-            setBackgroundColor(if (feedback == null) 0x98000000.toInt() else 0x24000000)
+            setBackgroundColor(if (placement == Placement.SIDE) 0x98000000.toInt() else 0x40000000)
             isClickable = true
             accessibilityPaneTitleCompat(title)
         }
@@ -83,7 +87,9 @@ internal class BrowserPanels(
             isFillViewport = false
             addView(rows)
         }
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        panel.addView(scroll, if (placement == Placement.SIDE) {
+            LinearLayout.LayoutParams(-1, 0, 1f)
+        } else LinearLayout.LayoutParams(-1, -2))
         message?.let {
             rows.addView(createLabel(it, 15f).apply { setPadding(0, dp(4), 0, dp(12)) })
         }
@@ -92,6 +98,7 @@ internal class BrowserPanels(
         if (input != null) {
             input.id = View.generateViewId()
             input.setSelectAllOnFocus(true)
+            input.setPadding(dp(12), 0, dp(12), 0)
             rows.addView(input, LinearLayout.LayoutParams(-1, dp(50)))
             focusables.add(input)
         }
@@ -109,6 +116,10 @@ internal class BrowserPanels(
             }
         }
         addActions(actions)
+        suggestions.forEach { suggestion ->
+            addActionView(rows, suggestion)
+            focusables.add(suggestion)
+        }
         for (section in sections) {
             rows.addView(createLabel(section.title, 13f).apply {
                 setTextColor(0xffc2c2c2.toInt())
@@ -119,16 +130,31 @@ internal class BrowserPanels(
         }
         val close = closeLabel?.let { addAction(rows, it) { dismiss() }.also(focusables::add) }
         for ((index, view) in focusables.withIndex()) {
-            view.nextFocusUpId = focusables.getOrElse(index - 1) { view }.id
-            view.nextFocusDownId = focusables.getOrElse(index + 1) { view }.id
+            if (suggestions.isEmpty()) {
+                view.nextFocusUpId = focusables.getOrElse(index - 1) { view }.id
+                view.nextFocusDownId = focusables.getOrElse(index + 1) { view }.id
+            }
             view.nextFocusLeftId = view.id
             view.nextFocusRightId = view.id
         }
 
-        val width = dp(if (feedback == null) 430 else 300).coerceAtMost((root.width - dp(28)).coerceAtLeast(dp(140)))
-        layer.addView(panel, FrameLayout.LayoutParams(width, -1, Gravity.END).apply {
-            setMargins(dp(14), dp(14), dp(14), dp(14))
+        val preferredWidth = when (placement) {
+            Placement.SIDE -> 430
+            Placement.MENU -> if (feedback == null) 350 else 390
+            Placement.ADDRESS -> 740
+        }
+        val width = dp(preferredWidth).coerceAtMost((root.width - dp(32)).coerceAtLeast(dp(140)))
+        val gravity = Gravity.TOP or if (placement == Placement.ADDRESS) Gravity.CENTER_HORIZONTAL else Gravity.END
+        val height = if (placement == Placement.SIDE) -1 else -2
+        layer.addView(panel, FrameLayout.LayoutParams(width, height, gravity).apply {
+            val top = when {
+                placement == Placement.SIDE -> 16
+                root.height < dp(380) -> 10
+                else -> 66
+            }
+            setMargins(dp(16), dp(top), dp(16), dp(16))
         })
+        layer.setOnClickListener { dismiss() }
         root.addView(layer, FrameLayout.LayoutParams(-1, -1))
         status.bringToFront()
         overlay = layer
@@ -156,6 +182,11 @@ internal class BrowserPanels(
         if (cancelled) cancel?.invoke()
     }
 
+    fun close() {
+        dismiss()
+        status.removeCallbacks(hideStatus)
+    }
+
     fun showStatus(message: String) {
         status.text = message
         status.visibility = View.VISIBLE
@@ -165,12 +196,14 @@ internal class BrowserPanels(
     }
 
     private fun addAction(rows: LinearLayout, text: String, click: () -> Unit): Button =
-        createButton(text, click).apply {
-            id = View.generateViewId()
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setPadding(dp(13), 0, dp(11), 0)
-            rows.addView(this, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
-        }
+        createButton(text, click).also { addActionView(rows, it) }
+
+    private fun addActionView(rows: LinearLayout, button: Button) = button.apply {
+        id = View.generateViewId()
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setPadding(dp(13), 0, dp(11), 0)
+        rows.addView(this, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
+    }
 
     private fun surface(color: Int) = GradientDrawable().apply {
         setColor(color)
