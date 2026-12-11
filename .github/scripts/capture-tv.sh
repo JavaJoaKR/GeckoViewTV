@@ -132,7 +132,7 @@ for attempt in {1..10}; do
 done
 grep -E '/position[?]y=[1-9]' "$fixture/server.log"
 adb shell input keyevent KEYCODE_BACK
-wait_for_ui "탭 · 1"
+wait_for_ui "탭 1개"
 wait_for_ui "뒤로"
 wait_for_ui "앞으로"
 capture chrome
@@ -158,15 +158,15 @@ capture settings
 adb logcat -d -s ContentBlocker:W GeckoConsole:W > screenshots/browser-log.txt
 wait_for_ui 'uBO Lite 켜짐'
 adb shell input keyevent KEYCODE_BACK
-wait_for_ui '탭 · 1'
-tap_label '탭 · 1'
+wait_for_ui '탭 1개'
+tap_label '탭 1개'
 wait_for_ui '열린 탭'
 wait_for_ui '탭 관리'
 adb shell cat /sdcard/browser-test.xml | python3 -c '
 import sys
 import xml.etree.ElementTree as ET
 assert any(
-    node.get("text", "").startswith("현재 탭 ·") and node.get("focused") == "true"
+    node.get("text", "").startswith("현재 탭:") and node.get("focused") == "true"
     for node in ET.parse(sys.stdin).iter("node")
 ), "The selected tab did not receive focus"
 '
@@ -209,7 +209,7 @@ adb shell cat /sdcard/browser-test.xml | python3 -c '
 import sys
 import xml.etree.ElementTree as ET
 nodes = list(ET.parse(sys.stdin).iter("node"))
-assert any(node.get("content-desc", "").startswith("탭 ·") for node in nodes), "Missing tab switcher"
+assert any(node.get("content-desc", "").startswith("탭 ") for node in nodes), "Missing tab switcher"
 assert any(node.get("content-desc") == "새 탭 추가" for node in nodes), "Landscape layout lost the tab strip"
 '
 capture landscape-854dp

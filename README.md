@@ -20,9 +20,9 @@ Android 8.0 이상을 지원합니다.
 
 | 기기 ABI | 최신 APK |
 | --- | --- |
-| armeabi-v7a · 지니TV MA4000 | [다운로드](https://github.com/JavaJoaKR/GeckoViewTV/releases/latest/download/GeckoViewTV-armeabi-v7a.apk) |
+| armeabi-v7a (지니TV MA4000) | [다운로드](https://github.com/JavaJoaKR/GeckoViewTV/releases/latest/download/GeckoViewTV-armeabi-v7a.apk) |
 | arm64-v8a | [다운로드](https://github.com/JavaJoaKR/GeckoViewTV/releases/latest/download/GeckoViewTV-arm64-v8a.apk) |
-| x86_64 · 에뮬레이터 및 일부 기기 | [다운로드](https://github.com/JavaJoaKR/GeckoViewTV/releases/latest/download/GeckoViewTV-x86_64.apk) |
+| x86_64 (에뮬레이터 및 일부 기기) | [다운로드](https://github.com/JavaJoaKR/GeckoViewTV/releases/latest/download/GeckoViewTV-x86_64.apk) |
 
 앱을 열면 서명된 릴리스를 확인하고, 새 버전이 있으면 APK를 자동으로 내려받습니다. 메뉴에서 **업데이트 설치**를 선택하고 Android 설치 화면에서 승인하세요. 메뉴의 **업데이트 확인**으로 즉시 다시 확인할 수 있습니다.
 
@@ -40,7 +40,7 @@ gradle --build-cache :app:assembleDebug :app:lintDebug
 
 [TV Bro](https://github.com/truefedex/tv-bro)의 방향키 커서와 화면 가장자리 스크롤, [AxTVBrowser](https://github.com/polite0803/AxTVBrowser)의 활성 탭 수명 주기, [Luna Browser](https://github.com/newhalo/luna-browser)의 본문과 도구 모음 분리를 참고했습니다. 앱의 UI와 리모컨 처리는 이 저장소에서 새로 구현했습니다. 주소 추천과 탭 관리는 [Firefox](https://support.mozilla.org/en-US/kb/address-bar-autocomplete-firefox)와 [Chrome](https://support.google.com/chrome/answer/2391819)의 사용 흐름을 참고했습니다. 리모컨 입력 모드 전환과 탐색 도구 배치는 [Rhenium](https://github.com/smolcars/rhenium)과 [Saruki](https://github.com/SarukiBrowser/saruki)를 참고했습니다.
 
-무채색 화면의 정보 구조와 검증에는 [Design Engineering](https://github.com/ByeonDoHyeon06/design-engineering), [Impeccable](https://github.com/pbakaus/impeccable)의 Android·대비·모션·레이아웃 가이드, [Frontend Design](https://github.com/anthropics/skills/tree/main/skills/frontend-design), [Web Design Guidelines](https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines)를 참고했습니다.
+무채색 화면의 정보 구조와 검증에는 [Design Engineering](https://github.com/ByeonDoHyeon06/design-engineering), [Impeccable](https://github.com/pbakaus/impeccable)의 Android, 대비, 모션 및 레이아웃 가이드, [Frontend Design](https://github.com/anthropics/skills/tree/main/skills/frontend-design), [Web Design Guidelines](https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines)를 참고했습니다.
 
 GeckoView 소스와 라이선스는 [Mozilla Firefox 소스](https://github.com/mozilla-firefox/firefox)에서 확인할 수 있습니다. 기본 확장은 Raymond Hill의 [uBlock Origin Lite 2026.1204.2038](https://github.com/uBlockOrigin/uBOL-home/tree/2026.1204.2038) Firefox 배포본을 해시 검증 후 번들에 포함합니다. 확장 라이선스는 GPL-3.0입니다.
 
@@ -48,8 +48,8 @@ GeckoView 소스와 라이선스는 [Mozilla Firefox 소스](https://github.com/
 
 GitHub Actions 리포지토리 시크릿에 기존 배포 키가 있다면 그 키를 계속 사용합니다. 첫 배포라면 별도의 PKCS#12 키를 생성하고 아래 두 시크릿을 등록하세요.
 
-- `GECKO_SIGNING_KEY` · `geckoviewtv` 별칭을 가진 PKCS#12 파일의 Base64 텍스트
-- `GECKO_SIGNING_PASSWORD` · 해당 저장소의 비밀번호. 키와 저장소의 비밀번호는 같아야 합니다.
+- `GECKO_SIGNING_KEY` — `geckoviewtv` 별칭을 가진 PKCS#12 파일의 Base64 텍스트
+- `GECKO_SIGNING_PASSWORD` — 해당 저장소의 비밀번호. 키와 저장소의 비밀번호는 같아야 합니다.
 
 키가 없다면 JDK의 `keytool`로 생성할 수 있습니다. 키 파일과 비밀번호는 Git에 커밋하지 않습니다.
 
